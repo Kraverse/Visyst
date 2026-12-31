@@ -1,54 +1,62 @@
 # Visyst Phase 2 — Local Monitoring Agent
 
-This folder contains the read-only Python monitoring agent bundle. The Electron dashboard is unchanged.
+The read-only Python monitoring source is committed in [`runtime/`](runtime/). No archive restoration step is required.
 
-## Restore the source bundle on Windows
+## Setup on Windows
 
-From the Visyst repository root in PowerShell:
+From the repository root:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\agent\restore-bundle.ps1
 Set-Location .\agent\runtime
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The restore script joins the numbered Base64 parts, verifies the archive SHA-256 and extracts the source into `agent/runtime`.
+## Validate the PC
 
-## Validate your PC
-
-Run the one-shot hardware diagnostic first:
+Run the one-shot diagnostic:
 
 ```powershell
 .\.venv\Scripts\python.exe hardware_diagnostic.py
 ```
 
-Then run automated tests:
+Then run automated tests and a one-sample JSON check:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe -m compileall -q .
+.\.venv\Scripts\python.exe monitor_agent.py --once
 ```
 
-Start the read-only agent:
+For continuous JSON Lines output:
 
 ```powershell
-.\.venv\Scripts\python.exe monitor_agent.py --once
 .\.venv\Scripts\python.exe monitor_agent.py
 ```
 
-The first command emits one JSON sample; the second emits JSON Lines continuously until Ctrl+C.
+Stop continuous output with Ctrl+C.
 
 ## LibreHardwareMonitor (optional)
 
-If LHM is installed, run it and enable **Options → Remote Web Server**. The default JSON endpoint is `http://localhost:8085/data.json`. If it is not running, the agent falls back to psutil/NVML and leaves unavailable sensors null or empty.
+1. Run LibreHardwareMonitor.
+2. Enable **Options → Remote Web Server**.
+3. Keep its default endpoint at `http://localhost:8085/data.json` unless you configure another port.
+4. Keep LHM running while the diagnostic or agent runs.
 
-## Safety and limitations
+The Visyst client uses HTTP GET only. It does not invoke sensor control endpoints.
 
-- Phase 2 is read-only. It does not change fan speed, terminate processes, change power settings, start a server, or call Groq.
-- Missing or unsupported sensors remain `null` or empty; no values are fabricated.
-- NVIDIA GPU metrics use NVML when an NVIDIA GPU/driver exposes them. AMD/Intel GPU sensor coverage depends on LibreHardwareMonitor.
-- Network `latency_ms` measures TCP connection setup time to the configured host, not ICMP ping or a pure network round-trip measurement.
-- RAM bandwidth, disk latency/queue depth and battery health are not inferred.
-- Automated tests and sandbox smoke checks passed (26 tests), but Windows hardware compatibility is not yet verified. Run the diagnostic on your PC and review its output before marking Phase 2 complete.
+## Data sources and limitations
+
+- **psutil:** CPU usage/cores/frequency where exposed, RAM, disk usage and I/O counters, network counters/interfaces, battery status, and process resource usage.
+- **NVIDIA NVML:** GPU utilization, dedicated framebuffer memory, temperature, clocks, power, and fan percentage where supported by the driver.
+- **LibreHardwareMonitor:** Sensor values actually exposed by its local JSON tree, including CPU/GPU temperatures, GPU engine loads, clocks, fan RPM, memory pools, and power.
+- **Intel integrated GPU memory:** Shared memory is reported with `gpu_memory_type: "shared"` and `gpu_memory_*` fields. It is not reported as dedicated `vram_*`.
+- **GPU utilization:** Intel's `D3D 3D` load is preferred over per-engine decode/copy/video-processing loads. Those separate engines are not substituted for whole-GPU utilization.
+- **Processes:** PID 0 / Windows `System Idle Process` is excluded from top-process ranking. Other per-process CPU values may exceed 100% when a process uses more than one logical CPU.
+- **Network latency:** `latency_ms` is TCP connect time to the configured host, not ICMP ping.
+- Unsupported sensors remain null/unavailable. Temperature, clock, fan, and power coverage varies by hardware and driver.
+
+## Safety
+
+Phase 2 is read-only. It does not change fan speed, terminate processes, modify power settings, start a web server, call Groq, or integrate with the Electron dashboard.
