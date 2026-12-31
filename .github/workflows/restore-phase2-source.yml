@@ -3,7 +3,7 @@ name: Restore Phase 2 source for repository inspection
 on:
   push:
     paths:
-      - "agent/bundle-parts/restore-source.trigger"
+      - "agent/bundle-parts/restore-source*.trigger"
 
 permissions:
   contents: write
