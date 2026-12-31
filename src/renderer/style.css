@@ -271,10 +271,13 @@
     border-top:1px solid var(--hairline);
   }
 
-
-  .state-ring.is-live{
+.state-ring.is-live{
     background:var(--ok);
     box-shadow:0 0 0 3px var(--signal-soft);
+  }
+  .state-ring.is-warning{
+    background:var(--warn);
+    box-shadow:0 0 0 3px #fdf1e4;
   }
   .state-ring.is-offline{
     background:var(--faint);
