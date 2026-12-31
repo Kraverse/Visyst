@@ -30,6 +30,10 @@ class ServerSettings:
     interval_seconds: float = 2.0
     use_lhm: bool = True
     top_n: int = 8
+    probe_latency: bool = True
+    latency_interval_seconds: float = 10.0
+    latency_host: str = "1.1.1.1"
+    latency_port: int = 443
 
 
 def _warm_up_collectors() -> None:
@@ -45,6 +49,8 @@ def _warm_up_collectors() -> None:
 async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
     previous_network: Optional[dict[str, Any]] = None
     previous_disk: Optional[dict[str, Any]] = None
+    latency_result: Optional[dict[str, Any]] = None
+    last_latency_probe_at = float("-inf")
 
     try:
         await asyncio.to_thread(_warm_up_collectors)
@@ -54,6 +60,25 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
     while True:
         started_at = time.monotonic()
         try:
+            now = time.monotonic()
+            if (
+                settings.probe_latency
+                and now - last_latency_probe_at >= settings.latency_interval_seconds
+            ):
+                probe_result = await asyncio.to_thread(
+                    collectors.measure_tcp_connect_latency,
+                    host=settings.latency_host,
+                    port=settings.latency_port,
+                )
+                # Keep the stable public fields in each telemetry tick. A failed
+                # probe reports latency_ms=null; transient exception text is not
+                # repeated in every two-second sample.
+                latency_result = {
+                    key: value for key, value in probe_result.items()
+                    if key != "error"
+                }
+                last_latency_probe_at = time.monotonic()
+
             tick, previous_network, previous_disk = await asyncio.to_thread(
                 monitor_agent.build_tick,
                 prev_net_sample=previous_network,
@@ -61,7 +86,7 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
                 use_lhm=settings.use_lhm,
                 top_n=settings.top_n,
                 prev_disk_sample=previous_disk,
-                latency_result=None,
+                latency_result=latency_result,
             )
             app.state.latest_tick = tick
 
@@ -92,18 +117,28 @@ def create_app(
     interval_seconds: float = 2.0,
     use_lhm: bool = True,
     top_n: int = 8,
+    probe_latency: bool = True,
+    latency_interval_seconds: float = 10.0,
+    latency_host: str = "1.1.1.1",
+    latency_port: int = 443,
 ) -> FastAPI:
     """Create an isolated app instance, also used by API/WebSocket tests."""
     if interval_seconds <= 0:
         raise ValueError("interval_seconds must be greater than zero")
     if top_n <= 0:
         raise ValueError("top_n must be greater than zero")
+    if latency_interval_seconds <= 0:
+        raise ValueError("latency_interval_seconds must be greater than zero")
 
     settings = ServerSettings(
         lhm_url=lhm_url,
         interval_seconds=interval_seconds,
         use_lhm=use_lhm,
         top_n=top_n,
+        probe_latency=probe_latency,
+        latency_interval_seconds=latency_interval_seconds,
+        latency_host=latency_host,
+        latency_port=latency_port,
     )
 
     @asynccontextmanager
@@ -178,7 +213,7 @@ def main() -> int:
     )
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8765, help="HTTP/WebSocket port (default: 8765)")
-    parser.add_argument("--interval", type=float, default=2.0, help="Sampling interval in seconds")
+    parser.add_argument("--interval", type=float, default=2.0, help="Seconds between telemetry samples")
     parser.add_argument(
         "--lhm-url",
         default=lhm_client.DEFAULT_LHM_URL,
@@ -186,12 +221,16 @@ def main() -> int:
     )
     parser.add_argument("--no-lhm", action="store_true", help="Do not query LibreHardwareMonitor")
     parser.add_argument("--top-n", type=int, default=8, help="Number of top processes to report")
+    parser.add_argument("--no-latency-probe", action="store_true", help="Disable TCP connection latency probe")
+    parser.add_argument("--latency-interval", type=float, default=10.0, help="Seconds between TCP latency probes")
+    parser.add_argument("--latency-host", default="1.1.1.1", help="Host for TCP latency probe")
+    parser.add_argument("--latency-port", type=int, default=443, help="Port for TCP latency probe")
     args = parser.parse_args()
 
     if args.port < 1 or args.port > 65535:
         parser.error("--port must be between 1 and 65535")
-    if args.interval <= 0 or args.top_n <= 0:
-        parser.error("--interval and --top-n must be greater than zero")
+    if args.interval <= 0 or args.top_n <= 0 or args.latency_interval <= 0:
+        parser.error("--interval, --top-n and --latency-interval must be greater than zero")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -202,6 +241,10 @@ def main() -> int:
         interval_seconds=args.interval,
         use_lhm=not args.no_lhm,
         top_n=args.top_n,
+        probe_latency=not args.no_latency_probe,
+        latency_interval_seconds=args.latency_interval,
+        latency_host=args.latency_host,
+        latency_port=args.latency_port,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
