@@ -19,7 +19,12 @@ def _fake_tick(*, prev_net_sample, lhm_url, use_lhm, top_n,
         "ram": {"used_pct": 55.0},
         "gpu": [{"name": "Test GPU", "gpu_utilization_pct": 3.0}],
         "temperatures_c": {"cpu_package": 48.0},
-        "network": {"throughput": {"download_kbps": 1.25, "upload_kbps": 0.5}},
+        "network": {
+            "throughput": {"download_kbps": 1.25, "upload_kbps": 0.5},
+            "latency": latency_result or {
+                "host": None, "port": None, "method": None, "latency_ms": None
+            },
+        },
         "sources": {"lhm_available": use_lhm, "lhm_gpu_count": 1 if use_lhm else 0},
         "sequence": sequence,
     }
@@ -28,6 +33,13 @@ def _fake_tick(*, prev_net_sample, lhm_url, use_lhm, top_n,
 
 def test_health_and_latest_telemetry(monkeypatch):
     monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    monkeypatch.setattr(
+        server.collectors, "measure_tcp_connect_latency",
+        lambda **kwargs: {
+            "host": kwargs["host"], "port": kwargs["port"],
+            "method": "tcp_connect", "latency_ms": 14.2,
+        },
+    )
     app = server.create_app(interval_seconds=0.02, use_lhm=False)
 
     with TestClient(app) as client:
@@ -41,6 +53,7 @@ def test_health_and_latest_telemetry(monkeypatch):
         payload = response.json()
         assert payload["cpu"]["total_usage_pct"] == 12.5
         assert payload["gpu"][0]["name"] == "Test GPU"
+        assert payload["network"]["latency"]["latency_ms"] == 14.2
 
         health = client.get("/health").json()
         assert health["status"] == "ok"
@@ -50,6 +63,13 @@ def test_health_and_latest_telemetry(monkeypatch):
 
 def test_websocket_streams_latest_and_new_ticks(monkeypatch):
     monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    monkeypatch.setattr(
+        server.collectors, "measure_tcp_connect_latency",
+        lambda **kwargs: {
+            "host": kwargs["host"], "port": kwargs["port"],
+            "method": "tcp_connect", "latency_ms": 12.0,
+        },
+    )
     app = server.create_app(interval_seconds=0.02, use_lhm=False)
 
     with TestClient(app) as client:
@@ -61,6 +81,39 @@ def test_websocket_streams_latest_and_new_ticks(monkeypatch):
             assert first["sequence"] != second["sequence"]
 
 
+def test_latency_probe_runs_once_per_configured_interval(monkeypatch):
+    calls = []
+
+    def fake_latency_probe(**kwargs):
+        calls.append(time.monotonic())
+        return {
+            "host": kwargs["host"],
+            "port": kwargs["port"],
+            "method": "tcp_connect",
+            "latency_ms": 18.5,
+        }
+
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    monkeypatch.setattr(server.collectors, "measure_tcp_connect_latency", fake_latency_probe)
+    app = server.create_app(
+        interval_seconds=0.02,
+        latency_interval_seconds=30.0,
+        use_lhm=False,
+    )
+
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 2
+        response = client.get("/api/telemetry")
+        while response.status_code == 503 and time.monotonic() < deadline:
+            time.sleep(0.01)
+            response = client.get("/api/telemetry")
+
+        time.sleep(0.08)
+        latest = client.get("/api/telemetry").json()
+        assert latest["network"]["latency"]["latency_ms"] == 18.5
+        assert len(calls) == 1
+
+
 def test_create_app_rejects_invalid_sampling_interval():
     try:
         server.create_app(interval_seconds=0)
@@ -68,3 +121,12 @@ def test_create_app_rejects_invalid_sampling_interval():
         assert "greater than zero" in str(exc)
     else:
         raise AssertionError("Expected invalid interval to be rejected")
+
+
+def test_create_app_rejects_invalid_latency_interval():
+    try:
+        server.create_app(latency_interval_seconds=0)
+    except ValueError as exc:
+        assert "greater than zero" in str(exc)
+    else:
+        raise AssertionError("Expected invalid latency interval to be rejected")
