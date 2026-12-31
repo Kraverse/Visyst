@@ -1,0 +1,17 @@
+# Visyst Phase 2 — Local Monitoring Agent
+# Core, always required
+psutil>=5.9.8
+
+# Optional — only used if an NVIDIA GPU is detected.
+# If this import fails at runtime, the agent degrades gracefully (GPU fields -> null).
+nvidia-ml-py>=12.560.30
+
+# Optional — only used for sensors not covered by psutil/NVML
+# (motherboard/CPU temps on many boards, fan RPM, fan controllers).
+# This is an HTTP client only; it talks to LibreHardwareMonitor's
+# built-in web server (https://github.com/LibreHardwareMonitor/LibreHardwareMonitor),
+# it does NOT control anything and never writes/sets sensor values.
+requests>=2.31.0
+
+# Dev/test only
+pytest>=8.0.0
