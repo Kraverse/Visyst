@@ -483,12 +483,18 @@ def get_battery_info(warnings: List[str]) -> Optional[Dict[str, Any]]:
 
 def get_top_processes(warnings: List[str], top_n: int = 8) -> List[Dict[str, Any]]:
     procs = []
-    for process in psutil.process_iter(["pid", "name", "username"]):
+    # PID 0 / Windows "System Idle Process" represents unused CPU capacity,
+    # not an application consuming CPU. Including it can report hundreds of
+    # percent and incorrectly rank it as the busiest process.
+    for process in psutil.process_iter(["pid", "name"]):
         try:
+            name = process.info.get("name")
+            if process.pid == 0 or str(name or "").casefold() == "system idle process":
+                continue
             with process.oneshot():
                 cpu = process.cpu_percent(interval=None)
                 mem = process.memory_info().rss
-            procs.append({"pid": process.pid, "name": process.info.get("name"), "cpu_pct": cpu, "memory_mb": round(mem / (1024 ** 2), 1)})
+            procs.append({"pid": process.pid, "name": name, "cpu_pct": cpu, "memory_mb": round(mem / (1024 ** 2), 1)})
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
         except Exception as exc:  # noqa: BLE001
