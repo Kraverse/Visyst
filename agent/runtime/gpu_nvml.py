@@ -1,15 +1,15 @@
 """
 gpu_nvml.py — read-only NVIDIA GPU telemetry via NVML.
 
-Uses the `nvidia-ml-py` package (import name: pynvml), a maintained Python
+Uses the nvidia-ml-py package (import name: pynvml), a maintained Python
 binding for NVIDIA's NVML library. Every function here is read-only: no
 clocks, power limits, or fan curves are ever set.
 
-If no NVIDIA GPU is present, the driver isn't installed, or pynvml itself
-isn't installed, every function degrades to returning None / an empty list
-rather than raising up into the caller's main loop.
+NVML initialization is attempted only once per process. On machines without
+an NVIDIA GPU/driver, the failed result is cached so the monitoring loop does
+not repeatedly retry initialization or flood logs. Restart Visyst after
+installing/changing an NVIDIA driver to retry.
 """
-
 from __future__ import annotations
 
 import logging
@@ -26,27 +26,37 @@ except ImportError as exc:  # pragma: no cover - exercised only when package mis
     _NVML_IMPORT_ERROR = str(exc)
 
 _initialized = False
+_init_attempted = False
 _init_error: Optional[str] = None
 
 
 def _ensure_init() -> bool:
-    """Lazily initialize NVML once. Returns True if NVML is usable."""
-    global _initialized, _init_error
+    """Attempt NVML initialization once; cache success or failure."""
+    global _initialized, _init_attempted, _init_error
+
+    if _init_attempted:
+        return _initialized
+
+    # Mark the attempt before calling the driver so even repeated failures
+    # (including a missing shared library) are cached for this process.
+    _init_attempted = True
 
     if pynvml is None:
-        _init_error = _NVML_IMPORT_ERROR
+        _init_error = _NVML_IMPORT_ERROR or "pynvml is unavailable"
+        logger.debug("NVML unavailable: %s", _init_error)
         return False
-
-    if _initialized:
-        return True
 
     try:
         pynvml.nvmlInit()
         _initialized = True
+        _init_error = None
         return True
     except Exception as exc:  # noqa: BLE001
         _init_error = str(exc)
-        logger.info("NVML init failed (no NVIDIA GPU, or driver/NVML not present): %s", exc)
+        logger.info(
+            "NVML unavailable; NVIDIA-only telemetry disabled for this process: %s",
+            exc,
+        )
         return False
 
 
@@ -66,16 +76,14 @@ def _safe(fn, *args, **kwargs):
 
 def list_gpus() -> List[Dict[str, Any]]:
     """
-    Return a list of dicts, one per detected NVIDIA GPU, with whatever
-    fields NVML could read. Any field NVML can't provide on this card/driver
-    combination is set to None rather than guessed.
-    Returns an empty list if there is no usable NVIDIA GPU.
+    Return a list of dictionaries, one per detected NVIDIA GPU, with whatever
+    fields NVML could read. Unsupported fields are None. Returns an empty
+    list if NVML is unavailable or no NVIDIA GPU is detected.
     """
     if not _ensure_init():
         return []
 
     gpus: List[Dict[str, Any]] = []
-
     device_count = _safe(pynvml.nvmlDeviceGetCount) or 0
 
     for i in range(device_count):
@@ -122,9 +130,7 @@ def list_gpus() -> List[Dict[str, Any]]:
                 else None,
                 "clock_graphics_mhz": clock_graphics,
                 "clock_memory_mhz": clock_mem,
-                # Note: NVML fan speed is a *reported percentage*, not RPM, and is
-                # frequently unsupported on laptop GPUs / GPUs without a fan sensor
-                # exposed to NVML. We report None rather than guess when unsupported.
+                # NVML fan speed is a percentage, not RPM. Unsupported is None.
                 "fan_speed_pct": fan_speed_pct,
             }
         )
