@@ -33,6 +33,10 @@ ipcMain.on("visyst:close-window", () => {
   if (mainWindow) mainWindow.close();
 });
 
+ipcMain.on("visyst:minimize-window", () => {
+  if (mainWindow) mainWindow.minimize();
+});
+
 app.whenReady().then(createWindow);
 
 app.on("window-all-closed", () => {

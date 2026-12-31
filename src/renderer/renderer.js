@@ -74,6 +74,12 @@ sliders.forEach(s => {
   });
 });
 
+document.getElementById("winMinBtn").addEventListener("click", () => {
+  if (window.visyst && typeof window.visyst.minimizeWindow === "function") {
+    window.visyst.minimizeWindow();
+  }
+});
+
 document.getElementById("minBtn").addEventListener("click", () => {
   hud.classList.toggle("minimized");
   chevron.setAttribute("points", hud.classList.contains("minimized") ? "6 9 12 15 18 9" : "18 15 12 9 6 15");

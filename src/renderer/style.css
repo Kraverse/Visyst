@@ -31,16 +31,17 @@
     align-items:center;
     justify-content:space-between;
     padding:11px 16px;
+    -webkit-app-region:drag;
   }
   .titlebar-left{display:flex;align-items:center;gap:9px;}
   .state-ring{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--signal-soft);}
   .title{font-size:13px;font-weight:600;color:var(--ink);letter-spacing:-.01em;}
 
   .titlebar-right{display:flex;align-items:center;gap:16px;}
-  .net{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mist);font-variant-numeric:tabular-nums;}
+  .net{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mist);font-variant-numeric:tabular-nums;-webkit-app-region:no-drag;}
   .net span{display:flex;align-items:center;gap:3px;}
 
-  .win-ctrl{display:flex;align-items:center;gap:2px;}
+  .win-ctrl{display:flex;align-items:center;gap:2px;-webkit-app-region:no-drag;}
   .win-ctrl button{
     width:24px;height:24px;
     border:none;background:none;
