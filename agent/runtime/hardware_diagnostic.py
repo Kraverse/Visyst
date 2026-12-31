@@ -114,7 +114,7 @@ def main() -> int:
     for k, v in ram.items():
         status_line(k, v)
 
-    section("GPU / VRAM (NVIDIA NVML + generic LHM sensors)")
+    section("GPU / GPU memory (NVIDIA NVML + generic LHM sensors)")
     nvml_status = gpu_nvml.nvml_status()
     gpus = collectors.get_gpu_info(warnings, lhm_sensors)
     if gpus:
