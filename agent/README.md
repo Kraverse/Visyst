@@ -1,60 +1,54 @@
 # Visyst Phase 2 — Local Monitoring Agent
 
-This directory contains the Phase 2 Python agent source bundle.
+This folder contains the read-only Python monitoring agent bundle. The Electron dashboard is unchanged.
 
-## Extract on Windows
+## Restore the source bundle on Windows
 
-From the repository root in PowerShell:
+From the Visyst repository root in PowerShell:
 
 ```powershell
-New-Item -ItemType Directory -Force .\agent\runtime
-Expand-Archive -LiteralPath .\agent\visyst-phase2-agent.zip -DestinationPath .\agent\runtime -Force
+powershell -ExecutionPolicy Bypass -File .\agent\restore-bundle.ps1
 Set-Location .\agent\runtime
 py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -r requirements.txt
-```
-
-If PowerShell blocks environment activation, call the environment interpreter directly:
-
-```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe hardware_diagnostic.py
 ```
+
+The restore script joins the numbered Base64 parts, verifies the archive SHA-256 and extracts the source into `agent/runtime`.
 
 ## Validate your PC
 
 Run the one-shot hardware diagnostic first:
 
 ```powershell
-python hardware_diagnostic.py
+.\.venv\Scripts\python.exe hardware_diagnostic.py
 ```
 
 Then run automated tests:
 
 ```powershell
-python -m pytest -q
-python -m compileall -q .
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m compileall -q .
 ```
 
-Start the read-only monitoring agent:
+Start the read-only agent:
 
 ```powershell
-python monitor_agent.py --once
-python monitor_agent.py
+.\.venv\Scripts\python.exe monitor_agent.py --once
+.\.venv\Scripts\python.exe monitor_agent.py
 ```
 
 The first command emits one JSON sample; the second emits JSON Lines continuously until Ctrl+C.
 
+## LibreHardwareMonitor (optional)
+
+If LHM is installed, run it and enable **Options → Remote Web Server**. The default JSON endpoint is `http://localhost:8085/data.json`. If it is not running, the agent falls back to psutil/NVML and leaves unavailable sensors null or empty.
+
 ## Safety and limitations
 
 - Phase 2 is read-only. It does not change fan speed, terminate processes, change power settings, start a server, or call Groq.
-- Missing or unsupported sensors remain `null` or empty. No values are fabricated.
-- LibreHardwareMonitor is optional. If used, enable its local Remote Web Server and keep it running; the default JSON endpoint is `http://localhost:8085/data.json`.
-- NVIDIA GPU metrics use NVML when an NVIDIA driver/GPU exposes them. AMD/Intel GPU sensors can be read only when LibreHardwareMonitor exposes compatible data.
-- Network `latency_ms` is TCP connection setup time to the configured host, not ICMP ping or a pure network round-trip measurement.
-- RAM bandwidth, disk latency/queue depth, battery health, and CPU power limits may be unavailable and are not inferred.
-- Unit tests and Linux smoke checks passed in the development sandbox (26 tests). They do not establish compatibility with your Windows hardware. Review the output of `hardware_diagnostic.py` on the target PC before marking Phase 2 complete.
-
-See the bundled `README.md` for metric details, options, and troubleshooting.
+- Missing or unsupported sensors remain `null` or empty; no values are fabricated.
+- NVIDIA GPU metrics use NVML when an NVIDIA GPU/driver exposes them. AMD/Intel GPU sensor coverage depends on LibreHardwareMonitor.
+- Network `latency_ms` measures TCP connection setup time to the configured host, not ICMP ping or a pure network round-trip measurement.
+- RAM bandwidth, disk latency/queue depth and battery health are not inferred.
+- Automated tests and sandbox smoke checks passed (26 tests), but Windows hardware compatibility is not yet verified. Run the diagnostic on your PC and review its output before marking Phase 2 complete.

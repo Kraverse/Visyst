@@ -5,7 +5,7 @@ A compact floating Windows desktop performance monitor. Visyst is designed to st
 ## Current status
 
 - **Phase 1:** Electron desktop shell and dashboard UI are in place. The dashboard currently uses sample data.
-- **Phase 2:** A read-only Python local monitoring agent source bundle is available in `agent/visyst-phase2-agent.zip`. Windows hardware validation is still required.
+- **Phase 2:** A read-only Python local monitoring agent source bundle is committed under `agent/`. Windows hardware validation is still required.
 - **Later phases:** Live dashboard integration, performance intelligence, Groq AI, safe optimization, verification, and packaging.
 
 ## Stack
@@ -27,15 +27,19 @@ npm start
 
 ## Phase 2 — Local Monitoring Agent
 
-The Phase 2 source bundle is stored at:
+The read-only Python agent source is stored in numbered Base64 parts under `agent/bundle-parts/`. Restore and verify the source on Windows:
 
-`agent/visyst-phase2-agent.zip`
+```powershell
+powershell -ExecutionPolicy Bypass -File .\agent\restore-bundle.ps1
+Set-Location .\agent\runtime
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe hardware_diagnostic.py
+```
 
-See [agent/README.md](agent/README.md) for extraction and Windows setup instructions. After extracting, run `hardware_diagnostic.py` on the target PC and review the report before treating any sensor as supported.
+See [agent/README.md](agent/README.md) for setup, tests and sensor limitations. The agent is read-only: it does not change fan speeds, terminate processes, change power settings, start a server, or call Groq. Unsupported sensors remain null/unavailable; it never fabricates values.
 
-The agent is **read-only**: it does not change fan speeds, terminate processes, change power settings, start a server, or call Groq. Unsupported sensors remain null/unavailable; it never fabricates values.
-
-Automated tests and smoke checks have passed in a development sandbox, but they do not replace validation on the target Windows PC.
+Automated tests and smoke checks passed in a development sandbox (26 tests), but these do not replace validation on the target Windows PC.
 
 ## Roadmap
 
