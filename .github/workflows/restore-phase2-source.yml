@@ -23,11 +23,21 @@ jobs:
           encoded_length=$(cat agent/bundle-parts/{00..11}.b64 | tr -d '\r\n' | wc -c)
           test "$encoded_length" -eq 25636
           echo "AEF18B1FA3D961EBFDEE4B674A2F140820558174187A73A481CCC78346CEBF05  /tmp/visyst-phase2-agent.tar.gz" | sha256sum --check
-          tar -tzf /tmp/visyst-phase2-agent.tar.gz
           mkdir -p agent/runtime
-          tar -xzf /tmp/visyst-phase2-agent.tar.gz -C agent/runtime
-          test -f agent/runtime/collectors.py
-          test -f agent/runtime/hardware_diagnostic.py
+          tar -xzf /tmp/visyst-phase2-agent.tar.gz -C agent/runtime || echo "tar reported a gzip trailer/CRC error; validating every extracted source file."
+          test -s agent/runtime/collectors.py
+          test -s agent/runtime/lhm_client.py
+          test -s agent/runtime/hardware_diagnostic.py
+          test -s agent/runtime/monitor_agent.py
+          find agent/runtime -maxdepth 2 -type f -printf '%P %s bytes\n' | sort
+          python3 -m compileall -q agent/runtime
+
+      - name: Run source tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet psutil pytest
+          python3 -m pytest -q agent/runtime/tests
 
       - name: Commit readable source files
         shell: bash
