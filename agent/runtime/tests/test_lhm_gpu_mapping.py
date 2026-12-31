@@ -59,3 +59,35 @@ def test_adapter_name_alone_does_not_match_every_graphics_engine():
 
     gpu = collectors._build_lhm_gpu_info(sensors)[0]
     assert gpu["gpu_utilization_pct"] is None
+
+
+def test_intel_shared_memory_is_not_reported_as_dedicated_vram():
+    sensors = [
+        {
+            "path": "GPU/Intel Iris Xe Graphics/D3D Shared Memory Total",
+            "name": "D3D Shared Memory Total",
+            "value_raw": "3966.3 MB",
+            "sensor_type": "SmallData",
+        },
+        {
+            "path": "GPU/Intel Iris Xe Graphics/D3D Shared Memory Used",
+            "name": "D3D Shared Memory Used",
+            "value_raw": "922.8 MB",
+            "sensor_type": "SmallData",
+        },
+        {
+            "path": "GPU/Intel Iris Xe Graphics/D3D Shared Memory Free",
+            "name": "D3D Shared Memory Free",
+            "value_raw": "3043.5 MB",
+            "sensor_type": "SmallData",
+        },
+    ]
+
+    gpu = collectors._build_lhm_gpu_info(sensors)[0]
+    assert gpu["gpu_memory_type"] == "shared"
+    assert gpu["gpu_memory_total_mb"] == 3966.3
+    assert gpu["gpu_memory_used_mb"] == 922.8
+    assert gpu["gpu_memory_free_mb"] == 3043.5
+    assert gpu["gpu_memory_utilization_pct"] == 23.3
+    assert gpu["vram_total_mb"] is None
+    assert gpu["vram_used_mb"] is None
