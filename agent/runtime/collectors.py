@@ -87,11 +87,11 @@ def _gpu_utilization_priority(entry: Dict[str, Any]) -> int:
         return 0
 
     normalized = re.sub(r"[^a-z0-9]+", " ", local_label).strip()
-    if re.search(r"\\bd3d\\s+3d\\b", normalized):
+    if re.search(r"\bd3d\s+3d\b", normalized):
         return 100
-    if re.search(r"\\b(?:gpu|graphics)\\s+(?:core|usage|load)\\b", normalized):
+    if re.search(r"\b(?:gpu|graphics)\s+(?:core|usage|load)\b", normalized):
         return 80
-    if re.search(r"\\bcore\\s+(?:load|usage)\\b", normalized):
+    if re.search(r"\bcore\s+(?:load|usage)\b", normalized):
         return 70
     if name in {"core", "gpu", "graphics"}:
         return 40
