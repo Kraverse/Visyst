@@ -48,5 +48,4 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
-agent/runtime/
 agent/visyst-phase2-agent.tar.gz
