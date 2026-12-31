@@ -1,64 +1,53 @@
 # Visyst — System Vigilance
 
-A floating desktop performance monitor. Visyst sits on top of your other windows and shows live system metrics, fan control, and AI-assisted recommendations at a glance.
+A compact floating Windows desktop performance monitor. Visyst is designed to stay above normal application windows and provide hardware telemetry, fan controls, and AI-assisted recommendations.
 
-This is **Phase 1**: the desktop application shell and the dashboard interface, with sample data. Real hardware monitoring and AI analysis are not implemented yet — see [Roadmap](#roadmap).
+## Current status
+
+- **Phase 1:** Electron desktop shell and dashboard UI are in place. The dashboard currently uses sample data.
+- **Phase 2:** A read-only Python local monitoring agent source bundle is available in `agent/visyst-phase2-agent.zip`. Windows hardware validation is still required.
+- **Later phases:** Live dashboard integration, performance intelligence, Groq AI, safe optimization, verification, and packaging.
 
 ## Stack
 
-- **Shell:** Electron (JavaScript / Node.js)
-- **Interface:** HTML, CSS, vanilla JavaScript (no framework)
-- Python-based hardware monitoring will be introduced separately in Phase 2.
+- **Desktop shell:** Electron / Node.js
+- **Dashboard:** HTML, CSS, vanilla JavaScript
+- **Local monitoring:** Python, psutil, optional NVIDIA NVML and LibreHardwareMonitor
+- **Planned live bridge:** FastAPI and WebSocket
+- **Planned AI:** Groq API
 
-## Project structure
+## Run the desktop dashboard
 
-```
-visyst/
-├── package.json
-├── src/
-│   ├── main/
-│   │   └── main.js        # Electron main process — creates the window
-│   ├── preload/
-│   │   └── preload.js     # contextBridge: safe renderer ↔ main messaging
-│   └── renderer/
-│       ├── index.html     # Dashboard markup
-│       ├── style.css      # Dashboard styling
-│       └── renderer.js     # Dashboard behavior (tabs, sliders, minimize/close)
-└── README.md
-```
+Requires Node.js 18 or later.
 
-## Setup
-
-Requires [Node.js](https://nodejs.org) 18 or later.
-
-```bash
-git clone https://github.com/Kraverse/Visyst.git
-cd Visyst
+```powershell
 npm install
-```
-
-## Run
-
-```bash
 npm start
 ```
 
-This opens the Visyst HUD as a floating, always-on-top window.
+## Phase 2 — Local Monitoring Agent
 
-## What's in Phase 1
+The Phase 2 source bundle is stored at:
 
-- Fan control panel: Auto / Manual mode toggle, per-zone sliders (CPU, GPU, case fans) with live percentage and RPM display
-- AI assistant panel: sample issue list and a recommended action with Apply / Dismiss
-- A live metrics strip (CPU, GPU, RAM, VRAM, disk, temperature) — currently populated with static sample values
-- Minimize (collapses the panel below the tabs) and close window controls
+`agent/visyst-phase2-agent.zip`
 
-All data shown is sample/preview data. Nothing here reads real hardware sensors yet.
+See [agent/README.md](agent/README.md) for extraction and Windows setup instructions. After extracting, run `hardware_diagnostic.py` on the target PC and review the report before treating any sensor as supported.
+
+The agent is **read-only**: it does not change fan speeds, terminate processes, change power settings, start a server, or call Groq. Unsupported sensors remain null/unavailable; it never fabricates values.
+
+Automated tests and smoke checks have passed in a development sandbox, but they do not replace validation on the target Windows PC.
 
 ## Roadmap
 
-- **Phase 2:** Python-based hardware monitoring, feeding real CPU/GPU/RAM/disk/temperature data into the dashboard.
-- **Phase 3:** AI-assisted analysis and recommendations based on real system state.
+1. Desktop app foundation
+2. Local monitoring agent
+3. Live dashboard integration
+4. Performance intelligence and bottleneck detection
+5. Groq AI assistant
+6. Approval-based agentic optimization
+7. Before/after verification and action history
+8. Windows packaging and release
 
 ## License
 
-Unlicensed / private project.
+No license has been added yet.
