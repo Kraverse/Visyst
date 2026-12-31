@@ -25,7 +25,7 @@ jobs:
       - name: Compile runtime and tests
         run: |
           python -m py_compile agent/runtime/collectors.py agent/runtime/lhm_client.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/monitor_agent.py agent/runtime/server.py
-          python -m py_compile agent/runtime/tests/test_agent.py agent/runtime/tests/test_collectors.py agent/runtime/tests/test_lhm_gpu_mapping.py agent/runtime/tests/test_collectors_regressions.py agent/runtime/tests/test_server.py
+          python -m py_compile agent/runtime/tests/test_agent.py agent/runtime/tests/test_collectors.py agent/runtime/tests/test_lhm_gpu_mapping.py agent/runtime/tests/test_collectors_regressions.py agent/runtime/tests/test_server.py agent/runtime/tests/test_gpu_nvml.py
       - name: Run runtime tests
         working-directory: agent/runtime
         run: python -m pytest -q tests
