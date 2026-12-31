@@ -1,0 +1,211 @@
+#!/usr/bin/env python3
+"""Visyst Phase 3 local telemetry API and WebSocket stream.
+
+The API is bound to loopback by default. It reuses the Phase 2 read-only
+collector and never exposes hardware-control operations.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import time
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from typing import Any, Optional
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+
+import collectors
+import lhm_client
+import monitor_agent
+
+logger = logging.getLogger("visyst.server")
+
+
+@dataclass(frozen=True)
+class ServerSettings:
+    lhm_url: str = lhm_client.DEFAULT_LHM_URL
+    interval_seconds: float = 2.0
+    use_lhm: bool = True
+    top_n: int = 8
+
+
+def _warm_up_collectors() -> None:
+    """Prime psutil's interval-based CPU counters before the first tick."""
+    collectors.psutil.cpu_percent(interval=None)
+    for process in collectors.psutil.process_iter():
+        try:
+            process.cpu_percent(interval=None)
+        except Exception:  # noqa: BLE001 - process may exit during warm-up
+            continue
+
+
+async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
+    previous_network: Optional[dict[str, Any]] = None
+    previous_disk: Optional[dict[str, Any]] = None
+
+    try:
+        await asyncio.to_thread(_warm_up_collectors)
+    except Exception:  # noqa: BLE001
+        logger.exception("Collector warm-up failed; continuing with sampling")
+
+    while True:
+        started_at = time.monotonic()
+        try:
+            tick, previous_network, previous_disk = await asyncio.to_thread(
+                monitor_agent.build_tick,
+                prev_net_sample=previous_network,
+                lhm_url=settings.lhm_url,
+                use_lhm=settings.use_lhm,
+                top_n=settings.top_n,
+                prev_disk_sample=previous_disk,
+                latency_result=None,
+            )
+            app.state.latest_tick = tick
+
+            # Keep only the newest tick for slow clients; stale telemetry is
+            # less useful than the current reading and must not build a backlog.
+            for queue in tuple(app.state.subscribers):
+                if queue.full():
+                    try:
+                        queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        pass
+                try:
+                    queue.put_nowait(tick)
+                except asyncio.QueueFull:
+                    pass
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - one failed sample must not kill the API
+            logger.exception("Telemetry sampling failed")
+
+        elapsed = time.monotonic() - started_at
+        await asyncio.sleep(max(0.0, settings.interval_seconds - elapsed))
+
+
+def create_app(
+    *,
+    lhm_url: str = lhm_client.DEFAULT_LHM_URL,
+    interval_seconds: float = 2.0,
+    use_lhm: bool = True,
+    top_n: int = 8,
+) -> FastAPI:
+    """Create an isolated app instance, also used by API/WebSocket tests."""
+    if interval_seconds <= 0:
+        raise ValueError("interval_seconds must be greater than zero")
+    if top_n <= 0:
+        raise ValueError("top_n must be greater than zero")
+
+    settings = ServerSettings(
+        lhm_url=lhm_url,
+        interval_seconds=interval_seconds,
+        use_lhm=use_lhm,
+        top_n=top_n,
+    )
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.latest_tick = None
+        app.state.subscribers = set()
+        sampler = asyncio.create_task(_sampling_loop(app, settings))
+        app.state.sampler_task = sampler
+        try:
+            yield
+        finally:
+            sampler.cancel()
+            try:
+                await sampler
+            except asyncio.CancelledError:
+                pass
+
+    app = FastAPI(
+        title="Visyst Local Telemetry",
+        version="0.1.0",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=lifespan,
+    )
+
+    @app.get("/health")
+    async def health() -> dict[str, Any]:
+        latest = app.state.latest_tick
+        return {
+            "status": "ok",
+            "telemetry_available": latest is not None,
+            "lhm_available": (
+                latest.get("sources", {}).get("lhm_available")
+                if latest is not None
+                else None
+            ),
+        }
+
+    @app.get("/api/telemetry")
+    async def latest_telemetry() -> dict[str, Any]:
+        latest = app.state.latest_tick
+        if latest is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Telemetry sample is not available yet",
+            )
+        return latest
+
+    @app.websocket("/ws/telemetry")
+    async def telemetry_websocket(websocket: WebSocket) -> None:
+        await websocket.accept()
+        queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=1)
+        app.state.subscribers.add(queue)
+        try:
+            latest = app.state.latest_tick
+            if latest is not None:
+                await websocket.send_json(latest)
+            while True:
+                tick = await queue.get()
+                await websocket.send_json(tick)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            app.state.subscribers.discard(queue)
+
+    return app
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Visyst local read-only telemetry API (FastAPI + WebSocket)"
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8765, help="HTTP/WebSocket port (default: 8765)")
+    parser.add_argument("--interval", type=float, default=2.0, help="Sampling interval in seconds")
+    parser.add_argument(
+        "--lhm-url",
+        default=lhm_client.DEFAULT_LHM_URL,
+        help=f"LHM JSON URL (default: {lhm_client.DEFAULT_LHM_URL})",
+    )
+    parser.add_argument("--no-lhm", action="store_true", help="Do not query LibreHardwareMonitor")
+    parser.add_argument("--top-n", type=int, default=8, help="Number of top processes to report")
+    args = parser.parse_args()
+
+    if args.port < 1 or args.port > 65535:
+        parser.error("--port must be between 1 and 65535")
+    if args.interval <= 0 or args.top_n <= 0:
+        parser.error("--interval and --top-n must be greater than zero")
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
+    app = create_app(
+        lhm_url=args.lhm_url,
+        interval_seconds=args.interval,
+        use_lhm=not args.no_lhm,
+        top_n=args.top_n,
+    )
+    uvicorn.run(app, host=args.host, port=args.port, log_level="info")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
