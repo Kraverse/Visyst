@@ -1,0 +1,16 @@
+{
+  "name": "visyst",
+  "productName": "Visyst",
+  "version": "0.1.0",
+  "description": "Visyst — System Vigilance. A floating desktop performance monitor.",
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "lint:html": "echo \"No HTML linter configured yet\" && exit 0"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "license": "UNLICENSED"
+}

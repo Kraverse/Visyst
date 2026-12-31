@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Visyst — System Vigilance</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<div class="hud" id="hud">
+  <div class="titlebar">
+    <div class="titlebar-left">
+      <span class="state-ring"></span>
+      <span class="title">Performance monitor</span>
+    </div>
+    <div class="titlebar-right">
+      <div class="net">
+        <span>↓ 42.3</span>
+        <span>↑ 8.1</span>
+        <span>24 ms</span>
+      </div>
+      <div class="win-ctrl">
+        <button id="minBtn" title="Minimize">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline id="chevron" points="18 15 12 9 6 15"/></svg>
+        </button>
+        <button class="close" id="closeBtn" title="Close">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rule"></div>
+  <div class="metrics" id="metrics"></div>
+  <div class="rule"></div>
+
+  <div class="tabs">
+    <button class="tab" id="tabFan">Fan control</button>
+    <button class="tab active" id="tabAI">AI assistant<span class="flag"></span></button>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="rule"></div>
+
+    <div class="panel-inner" id="panelFan" style="display:none;">
+      <div class="mode-row">
+        <span class="mode-label">Fan mode</span>
+        <div class="mode-switch">
+          <button class="mode-opt active" id="modeAuto">Auto</button>
+          <button class="mode-opt" id="modeManual">Manual</button>
+        </div>
+      </div>
+
+      <div class="zones" id="zones">
+        <div class="zone">
+          <span class="zone-label">CPU fan</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="52" disabled>
+          <span class="zone-val">52%</span>
+          <span class="zone-rpm">1,460 rpm</span>
+        </div>
+        <div class="zone">
+          <span class="zone-label">GPU fan</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="68" disabled>
+          <span class="zone-val">68%</span>
+          <span class="zone-rpm">1,890 rpm</span>
+        </div>
+        <div class="zone">
+          <span class="zone-label">Case fans</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="45" disabled>
+          <span class="zone-val">45%</span>
+          <span class="zone-rpm">1,120 rpm</span>
+        </div>
+      </div>
+
+      <div class="fan-note" id="fanNote">Auto mode adjusts speed from temperature. Switch to Manual to set each zone yourself.</div>
+    </div>
+
+    <div class="panel-inner" id="panelAI">
+      <div class="issues-head">
+        <span class="issues-title">2 issues detected</span>
+        <span class="issues-meta">Preview, sample data</span>
+      </div>
+
+      <div class="issue-list">
+        <div class="issue">
+          <span class="tag critical">Critical</span>
+          <span>Disk usage at <span class="num">93%</span></span>
+        </div>
+        <div class="issue">
+          <span class="tag warn">Warning</span>
+          <span>GPU running at <span class="num">82%</span>, <span class="num">71°C</span></span>
+        </div>
+      </div>
+
+      <div class="action-row">
+        <div class="action-text">
+          <span class="lead">Recommended —</span>Increase fan speed to 85% and close <code>Chrome.exe</code> (12 tabs, 1.2 GB RAM)
+        </div>
+        <div class="action-btns">
+          <button class="btn btn-ghost">Dismiss</button>
+          <button class="btn btn-primary">Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="renderer.js"></script>
+</body>
+</html>
