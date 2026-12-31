@@ -19,7 +19,7 @@ import gpu_nvml
 import lhm_client
 
 logger = logging.getLogger("visyst.collectors")
-_NUMBER_RE = re.compile(r"[-+]?\d+(?:[.,]\d+)?")
+_NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)")
 _THOUSANDS_RE = re.compile(r"^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
 _GPU_TOKENS = ("gpu", "graphics", "radeon", "geforce", "nvidia", "intel arc", "iris", "uhd graphics")
 
