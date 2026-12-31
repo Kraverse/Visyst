@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <title>Visyst — System Vigilance</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws://127.0.0.1:8765" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,14 +11,14 @@
 <div class="hud" id="hud">
   <div class="titlebar">
     <div class="titlebar-left">
-      <span class="state-ring"></span>
+      <span class="state-ring is-offline" title="Waiting for telemetry connection"></span>
       <span class="title">Performance monitor</span>
     </div>
     <div class="titlebar-right">
       <div class="net">
-        <span>↓ 42.3</span>
-        <span>↑ 8.1</span>
-        <span>24 ms</span>
+        <span id="netDownload">↓ —</span>
+        <span id="netUpload">↑ —</span>
+        <span id="netLatency">— ms</span>
       </div>
       <div class="win-ctrl">
         <button id="winMinBtn" title="Minimize to taskbar">
@@ -35,7 +35,7 @@
   </div>
 
   <div class="rule"></div>
-  <div class="metrics" id="metrics"></div>
+  <div class="metrics" id="metrics" aria-live="polite"></div>
   <div class="rule"></div>
 
   <div class="tabs">
