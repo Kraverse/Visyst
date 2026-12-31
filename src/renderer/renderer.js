@@ -80,9 +80,19 @@ document.getElementById("winMinBtn").addEventListener("click", () => {
   }
 });
 
+function syncWindowHeight() {
+  if (!(window.visyst && typeof window.visyst.resizeWindow === "function")) return;
+  // .panel's max-height transition takes 200ms (see style.css); wait for it
+  // to settle before measuring, so the window shrinks/grows to fit exactly.
+  setTimeout(() => {
+    window.visyst.resizeWindow(Math.ceil(hud.getBoundingClientRect().height));
+  }, 220);
+}
+
 document.getElementById("minBtn").addEventListener("click", () => {
   hud.classList.toggle("minimized");
   chevron.setAttribute("points", hud.classList.contains("minimized") ? "6 9 12 15 18 9" : "18 15 12 9 6 15");
+  syncWindowHeight();
 });
 
 document.getElementById("closeBtn").addEventListener("click", () => {

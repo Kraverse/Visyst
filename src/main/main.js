@@ -8,7 +8,7 @@ function createWindow() {
     width: 880,
     height: 360,
     minWidth: 480,
-    minHeight: 160,
+    minHeight: 120,
     resizable: true,
     frame: false,
     transparent: false,
@@ -35,6 +35,13 @@ ipcMain.on("visyst:close-window", () => {
 
 ipcMain.on("visyst:minimize-window", () => {
   if (mainWindow) mainWindow.minimize();
+});
+
+ipcMain.on("visyst:resize-window", (event, contentHeight) => {
+  if (!mainWindow) return;
+  const [width] = mainWindow.getSize();
+  const height = Math.max(1, Math.round(contentHeight));
+  mainWindow.setSize(width, height);
 });
 
 app.whenReady().then(createWindow);
