@@ -1,1 +1,1 @@
-One-time trigger to restore the verified Phase 2 source into readable repository files.
+Rerun source recovery after handling the archive gzip trailer issue.
