@@ -108,8 +108,13 @@ def list_gpus() -> List[Dict[str, Any]]:
                 "vram_total_mb": round(mem.total / (1024 ** 2), 1) if mem else None,
                 "vram_used_mb": round(mem.used / (1024 ** 2), 1) if mem else None,
                 "vram_free_mb": round(mem.free / (1024 ** 2), 1) if mem else None,
+                "gpu_memory_type": "dedicated" if mem else None,
+                "gpu_memory_total_mb": round(mem.total / (1024 ** 2), 1) if mem else None,
+                "gpu_memory_used_mb": round(mem.used / (1024 ** 2), 1) if mem else None,
+                "gpu_memory_free_mb": round(mem.free / (1024 ** 2), 1) if mem else None,
                 "gpu_utilization_pct": util.gpu if util else None,
                 "vram_utilization_pct": util.memory if util else None,
+                "gpu_memory_utilization_pct": util.memory if util else None,
                 "temperature_c": temp,
                 "power_draw_w": round(power_mw / 1000, 1) if power_mw is not None else None,
                 "power_limit_w": round(power_limit_mw / 1000, 1)
