@@ -19,7 +19,7 @@ $bytes = [Convert]::FromBase64String($encoded)
 $archive = Join-Path $PSScriptRoot "visyst-phase2-agent.tar.gz"
 [System.IO.File]::WriteAllBytes($archive, $bytes)
 
-$expectedSha256 = "86988F9EA46AE1FA83AA5E8032BFBA5AD43F8FB0A870E68BB72D0B49B643DC49"
+$expectedSha256 = "AEF18B1FA3D961EBFDEE4B674A2F140820558174187A73A481CCC78346CEBF05"
 $actualSha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
 if ($actualSha256 -ne $expectedSha256) {
     Remove-Item -LiteralPath $archive -Force
