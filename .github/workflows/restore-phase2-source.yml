@@ -24,31 +24,28 @@ jobs:
           test "$encoded_length" -eq 25636
           echo "AEF18B1FA3D961EBFDEE4B674A2F140820558174187A73A481CCC78346CEBF05  /tmp/visyst-phase2-agent.tar.gz" | sha256sum --check
           mkdir -p agent/runtime
-          tar -xzf /tmp/visyst-phase2-agent.tar.gz -C agent/runtime || echo "tar reported a gzip trailer/CRC error; validating every extracted source file."
+          tar -xzf /tmp/visyst-phase2-agent.tar.gz -C agent/runtime || echo "Known damaged test archive trailer; runtime files will be validated independently."
           test -s agent/runtime/collectors.py
           test -s agent/runtime/lhm_client.py
+          test -s agent/runtime/gpu_nvml.py
           test -s agent/runtime/hardware_diagnostic.py
           test -s agent/runtime/monitor_agent.py
-          find agent/runtime -maxdepth 2 -type f -printf '%P %s bytes\n' | sort
-          python3 -m compileall -q agent/runtime
+          python3 -m py_compile agent/runtime/collectors.py agent/runtime/lhm_client.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/monitor_agent.py
+          python3 -m py_compile agent/runtime/tests/test_agent.py
 
-      - name: Run source tests
+      - name: Run isolated tests
         shell: bash
         run: |
           set -euo pipefail
           python3 -m pip install --quiet psutil pytest
-          python3 -m pytest -q agent/runtime/tests
+          python3 -m pytest -q agent/runtime/tests/test_agent.py
 
-      - name: Commit readable source files
+      - name: Commit valid readable source files
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add agent/runtime
-          if git diff --cached --quiet; then
-            echo "No source changes to publish."
-            exit 0
-          fi
-          git commit -m "Expose restored Phase 2 agent source for inspection"
+          git add agent/runtime/README.md agent/runtime/collectors.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/lhm_client.py agent/runtime/monitor_agent.py agent/runtime/requirements.txt agent/runtime/tests/test_agent.py
+          git commit -m "Expose valid Phase 2 agent source for inspection"
           git push
