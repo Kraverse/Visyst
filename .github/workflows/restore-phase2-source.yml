@@ -46,6 +46,6 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add agent/runtime/README.md agent/runtime/collectors.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/lhm_client.py agent/runtime/monitor_agent.py agent/runtime/requirements.txt agent/runtime/tests/test_agent.py
+          git add -f agent/runtime/README.md agent/runtime/collectors.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/lhm_client.py agent/runtime/monitor_agent.py agent/runtime/requirements.txt agent/runtime/tests/test_agent.py
           git commit -m "Expose valid Phase 2 agent source for inspection"
           git push
