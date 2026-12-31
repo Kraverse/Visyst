@@ -1,0 +1,44 @@
+name: Restore Phase 2 source for repository inspection
+
+on:
+  push:
+    paths:
+      - "agent/bundle-parts/restore-source.trigger"
+
+permissions:
+  contents: write
+
+jobs:
+  restore-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Verify and extract source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat agent/bundle-parts/{00..11}.b64 | tr -d '\r\n' | base64 --decode > /tmp/visyst-phase2-agent.tar.gz
+          encoded_length=$(cat agent/bundle-parts/{00..11}.b64 | tr -d '\r\n' | wc -c)
+          test "$encoded_length" -eq 25636
+          echo "AEF18B1FA3D961EBFDEE4B674A2F140820558174187A73A481CCC78346CEBF05  /tmp/visyst-phase2-agent.tar.gz" | sha256sum --check
+          tar -tzf /tmp/visyst-phase2-agent.tar.gz
+          mkdir -p agent/runtime
+          tar -xzf /tmp/visyst-phase2-agent.tar.gz -C agent/runtime
+          test -f agent/runtime/collectors.py
+          test -f agent/runtime/hardware_diagnostic.py
+
+      - name: Commit readable source files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add agent/runtime
+          if git diff --cached --quiet; then
+            echo "No source changes to publish."
+            exit 0
+          fi
+          git commit -m "Expose restored Phase 2 agent source for inspection"
+          git push
