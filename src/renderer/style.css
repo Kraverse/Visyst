@@ -270,3 +270,13 @@
     padding-top:13px;
     border-top:1px solid var(--hairline);
   }
+
+
+  .state-ring.is-live{
+    background:var(--ok);
+    box-shadow:0 0 0 3px var(--signal-soft);
+  }
+  .state-ring.is-offline{
+    background:var(--faint);
+    box-shadow:0 0 0 3px #f1f3f5;
+  }
