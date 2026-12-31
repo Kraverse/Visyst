@@ -55,7 +55,7 @@ function renderMetrics(tick) {
     const value = available ? Number(rawValue) : null;
     const color = metricColor(value, metric.suffix === "°C");
     const displayValue = available
-      ? `${metric.suffix === "°C" ? value.toFixed(0) : value.toFixed(0)}${metric.suffix || "%"}`
+      ? `${value.toFixed(0)}${metric.suffix || "%"}`
       : "—";
 
     return `
@@ -88,17 +88,33 @@ function renderNetwork(tick) {
     isValidMetric(latency) ? `${Number(latency).toFixed(0)} ms` : "— ms";
 }
 
-function setConnectionStatus(connected) {
+function setConnectionStatus(socketConnected, lhmAvailable = null) {
   const indicator = document.querySelector(".state-ring");
   if (!indicator) return;
-  indicator.classList.toggle("is-live", connected);
-  indicator.classList.toggle("is-offline", !connected);
-  indicator.title = connected ? "Live telemetry connected" : "Waiting for telemetry connection";
+
+  indicator.classList.remove("is-live", "is-warning", "is-offline");
+
+  if (!socketConnected) {
+    indicator.classList.add("is-offline");
+    indicator.title = "Telemetry server disconnected";
+    return;
+  }
+
+  if (lhmAvailable === true) {
+    indicator.classList.add("is-live");
+    indicator.title = "Live telemetry connected; hardware sensors available";
+  } else {
+    indicator.classList.add("is-warning");
+    indicator.title = lhmAvailable === false
+      ? "Telemetry stream connected, but LibreHardwareMonitor is unavailable"
+      : "Telemetry stream connected; checking hardware sensors";
+  }
 }
 
 function renderTelemetry(tick) {
   renderMetrics(tick);
   renderNetwork(tick);
+  setConnectionStatus(true, tick.sources?.lhm_available);
 }
 
 const hud = document.getElementById("hud");
@@ -175,7 +191,6 @@ document.getElementById("closeBtn").addEventListener("click", () => {
   if (window.visyst && typeof window.visyst.closeWindow === "function") {
     window.visyst.closeWindow();
   } else {
-    // Fallback for viewing this file directly in a browser (no Electron bridge present).
     hud.style.transition = "opacity .15s ease, transform .15s ease";
     hud.style.opacity = "0";
     hud.style.transform = "translateY(-8px)";
@@ -183,8 +198,7 @@ document.getElementById("closeBtn").addEventListener("click", () => {
   }
 });
 
-// The renderer is a sandboxed page. Its CSP allows this one loopback WebSocket
-// endpoint; it has no Node.js or unrestricted network access.
+// The renderer is sandboxed and may connect only to this loopback WebSocket.
 const TELEMETRY_WS_URL = "ws://127.0.0.1:8765/ws/telemetry";
 let telemetrySocket = null;
 let reconnectTimer = null;
@@ -209,14 +223,13 @@ function connectTelemetry() {
 
   telemetrySocket.addEventListener("open", () => {
     reconnectDelayMs = 1000;
-    setConnectionStatus(true);
+    setConnectionStatus(true, null);
   });
 
   telemetrySocket.addEventListener("message", (event) => {
     try {
       const tick = JSON.parse(event.data);
       renderTelemetry(tick);
-      setConnectionStatus(true);
     } catch (error) {
       console.error("[Visyst] Ignored invalid telemetry message:", error);
     }
