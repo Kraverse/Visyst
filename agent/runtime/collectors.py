@@ -203,8 +203,10 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
                 record["gpu_memory_type"] = "dedicated"
                 if any(k in text for k in ("total", "available")):
                     record["vram_total_mb"] = mb if record["vram_total_mb"] is None else record["vram_total_mb"]
+                    record["gpu_memory_total_mb"] = mb if record["gpu_memory_total_mb"] is None else record["gpu_memory_total_mb"]
                 elif any(k in text for k in ("used", "dedicated")):
                     record["vram_used_mb"] = mb
+                    record["gpu_memory_used_mb"] = mb
             else:
                 record["gpu_memory_type"] = record["gpu_memory_type"] or "unknown"
                 if any(k in text for k in ("total", "available")):
