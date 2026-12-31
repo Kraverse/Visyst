@@ -62,6 +62,42 @@ def _sensor_text(entry: Dict[str, Any]) -> str:
     return f"{entry.get('path', '')} {entry.get('name', '')}".lower()
 
 
+def _gpu_utilization_priority(entry: Dict[str, Any]) -> int:
+    """Rank only aggregate GPU load sensors; ignore unrelated D3D engines.
+
+    Intel LHM exposes the adapter's main 3D engine as "D3D 3D" (Load).
+    Other engines such as Video Decode, Copy and Video Processing are not
+    whole-GPU utilization and must never overwrite that reading.
+    """
+    value, unit = _number_and_unit(entry.get("value_raw"))
+    kind = _sensor_type(entry)
+    if value is None or not ("load" in kind or "%" in unit):
+        return 0
+
+    name = str(entry.get("name") or "").strip().lower()
+    path_parts = [part.strip().lower() for part in str(entry.get("path") or "").split("/") if part.strip()]
+    # Deliberately exclude the adapter's parent name (e.g. "Intel Iris Xe Graphics"):
+    # the word "graphics" there must not make every child engine look like GPU load.
+    local_label = " ".join([name, *path_parts[-2:]])
+    excluded_engines = (
+        "video decode", "video processing", "video encode", "copy",
+        "overlay", "gdi render", "shared memory", "other",
+    )
+    if any(token in local_label for token in excluded_engines):
+        return 0
+
+    normalized = re.sub(r"[^a-z0-9]+", " ", local_label).strip()
+    if re.search(r"\\bd3d\\s+3d\\b", normalized):
+        return 100
+    if re.search(r"\\b(?:gpu|graphics)\\s+(?:core|usage|load)\\b", normalized):
+        return 80
+    if re.search(r"\\bcore\\s+(?:load|usage)\\b", normalized):
+        return 70
+    if name in {"core", "gpu", "graphics"}:
+        return 40
+    return 0
+
+
 def _gpu_group_name(entry: Dict[str, Any]) -> Optional[str]:
     """Return the GPU device ancestor for an LHM sensor, if identifiable."""
     path_parts = [part for part in str(entry.get("path") or "").split("/") if part]
@@ -87,6 +123,7 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
     if not sensors:
         return []
     groups: Dict[str, Dict[str, Any]] = {}
+    gpu_load_candidates: Dict[str, List[Tuple[int, float]]] = {}
     for entry in sensors:
         device_name = _gpu_group_name(entry)
         if not device_name:
@@ -133,8 +170,9 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
                 record["clock_memory_mhz"] = mhz
             elif record["clock_graphics_mhz"] is None:
                 record["clock_graphics_mhz"] = mhz
-        elif ("load" in kind or "%" in unit) and any(k in text for k in ("gpu core", "gpu usage", "3d", "graphics", "gpu load")) and "fan" not in text:
-            record["gpu_utilization_pct"] = value
+        elif _gpu_utilization_priority(entry):
+            priority = _gpu_utilization_priority(entry)
+            gpu_load_candidates.setdefault(device_name, []).append((priority, value))
         elif ("memory" in text or "vram" in text) and "%" in unit:
             record["vram_utilization_pct"] = value
         elif ("memory" in text or "vram" in text) and unit in ("mb", "mib", "gb", "gib"):
@@ -145,7 +183,15 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
                 record["vram_used_mb"] = mb
 
     output = []
-    for record in groups.values():
+    for device_name, record in groups.items():
+        candidates = gpu_load_candidates.get(device_name, [])
+        if candidates:
+            best_priority = max(priority for priority, _ in candidates)
+            best_values = [value for priority, value in candidates if priority == best_priority]
+            # Multiple copies of the same highest-priority aggregate sensor can
+            # occur in some LHM trees; use the strongest sample, never sum engines.
+            record["gpu_utilization_pct"] = round(min(max(max(best_values), 0.0), 100.0), 1)
+
         total = record.get("vram_total_mb")
         used = record.get("vram_used_mb")
         if total is not None and used is not None and total > 0:
