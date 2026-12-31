@@ -136,6 +136,11 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
             "vram_used_mb": None,
             "vram_free_mb": None,
             "vram_utilization_pct": None,
+            "gpu_memory_type": None,
+            "gpu_memory_total_mb": None,
+            "gpu_memory_used_mb": None,
+            "gpu_memory_free_mb": None,
+            "gpu_memory_utilization_pct": None,
             "temperature_c": None,
             "hot_spot_temperature_c": None,
             "clock_graphics_mhz": None,
@@ -174,13 +179,40 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
             priority = _gpu_utilization_priority(entry)
             gpu_load_candidates.setdefault(device_name, []).append((priority, value))
         elif ("memory" in text or "vram" in text) and "%" in unit:
-            record["vram_utilization_pct"] = value
+            if "shared" in text:
+                record["gpu_memory_type"] = "shared"
+                record["gpu_memory_utilization_pct"] = value
+            elif "dedicated" in text or "vram" in text:
+                record["gpu_memory_type"] = "dedicated"
+                record["vram_utilization_pct"] = value
+                record["gpu_memory_utilization_pct"] = value
+            else:
+                record["gpu_memory_type"] = record["gpu_memory_type"] or "unknown"
+                record["gpu_memory_utilization_pct"] = value
         elif ("memory" in text or "vram" in text) and unit in ("mb", "mib", "gb", "gib"):
             mb = value * 1024 if unit in ("gb", "gib") else value
-            if any(k in text for k in ("total", "available")):
-                record["vram_total_mb"] = mb if record["vram_total_mb"] is None else record["vram_total_mb"]
-            elif any(k in text for k in ("used", "dedicated")):
-                record["vram_used_mb"] = mb
+            if "shared" in text:
+                record["gpu_memory_type"] = "shared"
+                if any(k in text for k in ("total", "available")):
+                    record["gpu_memory_total_mb"] = mb if record["gpu_memory_total_mb"] is None else record["gpu_memory_total_mb"]
+                elif "free" in text:
+                    record["gpu_memory_free_mb"] = mb
+                elif "used" in text:
+                    record["gpu_memory_used_mb"] = mb
+            elif "dedicated" in text or "vram" in text:
+                record["gpu_memory_type"] = "dedicated"
+                if any(k in text for k in ("total", "available")):
+                    record["vram_total_mb"] = mb if record["vram_total_mb"] is None else record["vram_total_mb"]
+                elif any(k in text for k in ("used", "dedicated")):
+                    record["vram_used_mb"] = mb
+            else:
+                record["gpu_memory_type"] = record["gpu_memory_type"] or "unknown"
+                if any(k in text for k in ("total", "available")):
+                    record["gpu_memory_total_mb"] = mb if record["gpu_memory_total_mb"] is None else record["gpu_memory_total_mb"]
+                elif "free" in text:
+                    record["gpu_memory_free_mb"] = mb
+                elif "used" in text:
+                    record["gpu_memory_used_mb"] = mb
 
     output = []
     for device_name, record in groups.items():
@@ -198,6 +230,20 @@ def _build_lhm_gpu_info(sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[st
             record["vram_free_mb"] = max(total - used, 0)
             if record["vram_utilization_pct"] is None:
                 record["vram_utilization_pct"] = round(min(max(used / total * 100, 0), 100), 1)
+
+        memory_total = record.get("gpu_memory_total_mb")
+        memory_used = record.get("gpu_memory_used_mb")
+        memory_free = record.get("gpu_memory_free_mb")
+        if memory_total is not None and memory_total > 0:
+            if memory_used is None and memory_free is not None:
+                memory_used = max(memory_total - memory_free, 0)
+                record["gpu_memory_used_mb"] = memory_used
+            if memory_free is None and memory_used is not None:
+                memory_free = max(memory_total - memory_used, 0)
+                record["gpu_memory_free_mb"] = memory_free
+            if memory_used is not None and record["gpu_memory_utilization_pct"] is None:
+                record["gpu_memory_utilization_pct"] = round(min(max(memory_used / memory_total * 100, 0), 100), 1)
+
         output.append(record)
     return output
 
@@ -294,7 +340,7 @@ def get_gpu_info(warnings: List[str], lhm_sensors: Optional[List[Dict[str, Any]]
         if matched is None:
             nvidia_gpus.append({"index": len(nvidia_gpus), **lhm_gpu})
             continue
-        for key in ("gpu_utilization_pct", "vram_total_mb", "vram_used_mb", "vram_free_mb", "vram_utilization_pct", "temperature_c", "clock_graphics_mhz", "clock_memory_mhz", "power_draw_w", "fan_rpm"):
+        for key in ("gpu_utilization_pct", "vram_total_mb", "vram_used_mb", "vram_free_mb", "vram_utilization_pct", "gpu_memory_type", "gpu_memory_total_mb", "gpu_memory_used_mb", "gpu_memory_free_mb", "gpu_memory_utilization_pct", "temperature_c", "clock_graphics_mhz", "clock_memory_mhz", "power_draw_w", "fan_rpm"):
             if matched.get(key) is None and lhm_gpu.get(key) is not None:
                 matched[key] = lhm_gpu[key]
         matched["lhm_sensors"] = lhm_gpu.get("sensors", [])
