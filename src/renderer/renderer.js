@@ -418,6 +418,7 @@ const aiChatMessages = document.getElementById("aiChatMessages");
 let aiConversation = [];
 let aiConfigured = false;
 let aiRequestPending = false;
+let aiStatusRetryTimer = null;
 
 function appendAIMessage(role, content, meta) {
   if (!aiChatMessages) return;
@@ -457,9 +458,17 @@ async function refreshAIStatus() {
     if (aiChatSend) aiChatSend.disabled = !aiConfigured;
   } catch (error) {
     aiConfigured = false;
-    aiChatStatus.textContent = "AI service unavailable · restart Visyst";
+    aiChatStatus.textContent = "Connecting to local AI service…";
     if (aiChatInput) aiChatInput.disabled = true;
     if (aiChatSend) aiChatSend.disabled = true;
+    // Electron starts the Python API asynchronously after creating the window.
+    // Retry while that local service is still coming online.
+    if (aiStatusRetryTimer === null) {
+      aiStatusRetryTimer = setTimeout(() => {
+        aiStatusRetryTimer = null;
+        refreshAIStatus();
+      }, 1500);
+    }
   }
 }
 
