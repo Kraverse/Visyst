@@ -135,7 +135,7 @@ def test_live_telemetry_is_included_even_when_model_skips_tool_calls():
     assert '"name":"chrome.exe"' in snapshot_text
     assert '"name":"MemCompression"' in snapshot_text
     assert '"pid"' not in snapshot_text
-    assert captured[0]["max_completion_tokens"] == 950
+    assert captured[0]["max_completion_tokens"] == 700
 
 
 def test_live_snapshot_handles_non_finite_sensor_values():
@@ -154,5 +154,38 @@ def test_assistant_must_use_supplied_live_metrics_for_performance_questions():
 
     assert "included with EVERY user" in SYSTEM_PROMPT
     assert "Never tell the" in SYSTEM_PROMPT
-    assert "3–5 prioritized, low-risk steps" in SYSTEM_PROMPT
-    assert "Do not tell users to kill MemCompression" in SYSTEM_PROMPT
+    assert "exactly three" in SYSTEM_PROMPT
+    assert "at most 220 words" in SYSTEM_PROMPT
+    assert "MemCompression is a Windows memory-management component" in SYSTEM_PROMPT
+    assert "Do not tell users to kill MemCompression" not in SYSTEM_PROMPT
+
+
+def test_performance_prompt_limits_output_and_avoids_false_paging_claims():
+    from ai_assistant import SYSTEM_PROMPT
+
+    assert "at most 220 words" in SYSTEM_PROMPT
+    assert "exactly three" in SYSTEM_PROMPT
+    assert "Do not use Markdown tables" in SYSTEM_PROMPT
+    assert "Never claim paging or swapping unless telemetry directly measures it." in SYSTEM_PROMPT
+    assert "supported capacity and upgradeability" in SYSTEM_PROMPT
+
+
+def test_process_snapshot_aggregates_same_name_processes_and_marks_visyst_pid(monkeypatch):
+    import ai_assistant
+
+    monkeypatch.setattr(ai_assistant.os, "getpid", lambda: 99)
+    result = GroqAssistant._run_tool("get_top_processes", {"sort_by":"memory","limit":5}, {
+        "top_processes":[
+            {"pid":10,"name":"chrome.exe","cpu_pct":10.0,"memory_mb":400.0},
+            {"pid":11,"name":"chrome.exe","cpu_pct":5.0,"memory_mb":300.0},
+            {"pid":99,"name":"python.exe","cpu_pct":21.7,"memory_mb":73.0},
+            {"pid":15,"name":"MemCompression","cpu_pct":1.1,"memory_mb":276.0},
+        ]
+    })
+    by_name = {item["name"]: item for item in result["processes"]}
+    assert by_name["chrome.exe"]["memory_mb"] == 700.0
+    assert by_name["chrome.exe"]["instance_count"] == 2
+    assert by_name["chrome.exe"]["is_visyst_runtime"] is False
+    assert by_name["python.exe"]["is_visyst_runtime"] is True
+    assert "pid" not in by_name["python.exe"]
+    assert by_name["MemCompression"]["is_visyst_runtime"] is False
