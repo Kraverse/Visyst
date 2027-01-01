@@ -300,6 +300,22 @@
     border-top:1px solid var(--hairline);
   }
 
+  /* Honest cooling status: no simulated fan controls without a verified API. */
+  .cooling-panel{padding:4px 0 2px;}
+  .cooling-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 15px;}
+  .cooling-title{font-size:14px;font-weight:700;color:var(--ink);}
+  .cooling-subtitle{font-size:11.5px;color:var(--faint);margin-top:4px;}
+  .cooling-state{font-size:10.5px;font-weight:600;color:var(--ok);background:#edf7f0;border-radius:20px;padding:5px 9px;white-space:nowrap;}
+  .cooling-readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:12px 0;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline);}
+  .cooling-reading{display:flex;flex-direction:column;gap:5px;min-width:0;}
+  .cooling-reading span{font-size:10.5px;color:var(--faint);}
+  .cooling-reading strong{font-size:13px;font-weight:650;color:var(--ink);overflow-wrap:anywhere;}
+  .cooling-fan-list{padding-top:8px;}
+  .cooling-fan-list[hidden]{display:none;}
+  .cooling-fan-reading{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:11.5px;color:var(--mist);border-bottom:1px solid var(--hairline);}
+  .cooling-note{font-size:11.5px;line-height:1.5;color:var(--mist);margin:12px 0 0;}
+  .cooling-note-secondary{color:var(--faint);margin-top:7px;}
+
 .state-ring.is-live{
     background:var(--ok);
     box-shadow:0 0 0 3px var(--signal-soft);
