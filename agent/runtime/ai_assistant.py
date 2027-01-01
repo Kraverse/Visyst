@@ -167,6 +167,7 @@ class GroqAssistant:
         if include_tools:
             payload["tools"] = _TOOLS
             payload["tool_choice"] = "auto"
+            payload["parallel_tool_calls"] = False
         try:
             response = await client.post(GROQ_CHAT_COMPLETIONS_URL,
                 headers={"Authorization":"Bearer "+self.api_key},json=payload)

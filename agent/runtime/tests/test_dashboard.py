@@ -32,3 +32,20 @@ def test_dashboard_renders_untrusted_process_and_issue_text_as_text():
     assert "details.textContent" in RENDERER
     assert "category.textContent" in RENDERER
     assert "node.textContent" in RENDERER
+
+
+
+def test_groq_chat_panel_is_on_demand_and_uses_local_api_only():
+    assert 'id="aiChatToggle"' in HTML
+    assert 'id="aiChatForm"' in HTML
+    assert 'id="aiChatInput"' in HTML
+    assert 'id="aiChatSend"' in HTML
+    assert 'http://127.0.0.1:8765/api/ai/status' in RENDERER
+    assert 'http://127.0.0.1:8765/api/ai/chat' in RENDERER
+    assert "refreshAIStatus();" in RENDERER
+    assert "appendAIMessage" in RENDERER
+
+
+def test_ai_response_is_rendered_as_text_not_html():
+    assert "body.textContent = String(content || \"\")" in RENDERER
+    assert "body.innerHTML" not in RENDERER
