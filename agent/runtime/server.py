@@ -12,17 +12,30 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, List, Literal, Optional
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from pydantic import BaseModel, Field
 
 import collectors
 import lhm_client
 import monitor_agent
 import intelligence
+import ai_assistant
 
 logger = logging.getLogger("visyst.server")
+
+
+class AIHistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=1600)
+
+
+class AIChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=1200)
+    history: List[AIHistoryMessage] = Field(default_factory=list, max_length=12)
+
 
 
 @dataclass(frozen=True)
@@ -35,6 +48,7 @@ class ServerSettings:
     latency_interval_seconds: float = 10.0
     latency_host: str = "1.1.1.1"
     latency_port: int = 443
+    ai_min_interval_seconds: float = 5.0
 
 
 def _warm_up_collectors() -> None:
@@ -123,6 +137,9 @@ def create_app(
     latency_interval_seconds: float = 10.0,
     latency_host: str = "1.1.1.1",
     latency_port: int = 443,
+    groq_api_key: Optional[str] = None,
+    groq_model: Optional[str] = None,
+    ai_min_interval_seconds: float = 5.0,
 ) -> FastAPI:
     """Create an isolated app instance, also used by API/WebSocket tests."""
     if interval_seconds <= 0:
@@ -131,6 +148,8 @@ def create_app(
         raise ValueError("top_n must be greater than zero")
     if latency_interval_seconds <= 0:
         raise ValueError("latency_interval_seconds must be greater than zero")
+    if ai_min_interval_seconds < 0:
+        raise ValueError("ai_min_interval_seconds cannot be negative")
 
     settings = ServerSettings(
         lhm_url=lhm_url,
@@ -141,6 +160,7 @@ def create_app(
         latency_interval_seconds=latency_interval_seconds,
         latency_host=latency_host,
         latency_port=latency_port,
+        ai_min_interval_seconds=ai_min_interval_seconds,
     )
 
     @asynccontextmanager
@@ -148,6 +168,9 @@ def create_app(
         app.state.latest_tick = None
         app.state.subscribers = set()
         app.state.intelligence_engine = intelligence.PerformanceIntelligence()
+        app.state.ai_assistant = ai_assistant.GroqAssistant(api_key=groq_api_key, model=groq_model)
+        app.state.ai_request_lock = asyncio.Lock()
+        app.state.ai_last_request_at = float('-inf')
         sampler = asyncio.create_task(_sampling_loop(app, settings))
         app.state.sampler_task = sampler
         try:
@@ -206,6 +229,50 @@ def create_app(
             pass
         finally:
             app.state.subscribers.discard(queue)
+
+
+
+    @app.get("/api/ai/status")
+    async def ai_status() -> dict[str, Any]:
+        assistant = app.state.ai_assistant
+        return {
+            "provider": "Groq",
+            "configured": assistant.is_configured,
+            "model": assistant.model,
+            "mode": "on-demand",
+        }
+
+    @app.post("/api/ai/chat")
+    async def ai_chat(request: AIChatRequest) -> dict[str, Any]:
+        assistant = app.state.ai_assistant
+        if not assistant.is_configured:
+            raise HTTPException(
+                status_code=503,
+                detail="Groq is not configured. Add GROQ_API_KEY locally and restart Visyst.",
+            )
+        latest = app.state.latest_tick
+        if latest is None:
+            raise HTTPException(status_code=503, detail="Live telemetry is not available yet.")
+        if app.state.ai_request_lock.locked():
+            raise HTTPException(status_code=429, detail="An AI request is already running. Please wait.")
+        async with app.state.ai_request_lock:
+            now = time.monotonic()
+            if now - app.state.ai_last_request_at < settings.ai_min_interval_seconds:
+                raise HTTPException(status_code=429, detail="Please wait a few seconds before asking again.")
+            app.state.ai_last_request_at = now
+            history = [{"role": item.role, "content": item.content} for item in request.history[-8:]]
+            try:
+                result = await assistant.chat(
+                    message=request.message,
+                    history=history,
+                    telemetry=latest,
+                )
+            except ai_assistant.GroqAIError as exc:
+                raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+            except Exception as exc:  # noqa: BLE001 - keep the local API alive on provider errors
+                logger.exception("Unexpected Groq assistant failure")
+                raise HTTPException(status_code=502, detail="The AI assistant could not complete this request.") from exc
+            return {**result, "created_at": latest.get("timestamp")}
 
     return app
 

@@ -1,83 +1,50 @@
 # Visyst Python runtime
 
-This directory contains the read-only monitoring agent and the Phase 3 local telemetry API.
+Read-only Windows monitoring agent, local FastAPI/WebSocket API, deterministic Phase 4 intelligence, and the optional Phase 5 Groq assistant.
 
 ## Setup
 
-From this directory in PowerShell:
-
-```powershell
+~~~powershell
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-## Phase 2 — monitoring agent
-
-```powershell
-# One-shot hardware diagnostic
-.\.venv\Scripts\python.exe hardware_diagnostic.py
-
-# Automated tests
 .\.venv\Scripts\python.exe -m pytest -q
+~~~
 
-# One JSON sample
-.\.venv\Scripts\python.exe monitor_agent.py --once
+## Start Visyst
 
-# Continuous JSON Lines stream (stop with Ctrl+C)
-.\.venv\Scripts\python.exe monitor_agent.py
-```
+Keep LibreHardwareMonitor running with its Remote Web Server enabled. Set its actual JSON address and start Electron from the repository root:
 
-## Phase 3 — local telemetry API
+~~~powershell
+$env:VISYST_LHM_URL = "http://192.168.0.105:8085/data.json"
+npm start
+~~~
 
-Start the API from this directory:
+The local service binds to 127.0.0.1:8765:
 
-```powershell
-.\.venv\Scripts\python.exe server.py --lhm-url http://localhost:8085/data.json
-```
+- Health: `/health`
+- Latest telemetry: `/api/telemetry`
+- WebSocket: `/ws/telemetry`
+- Groq setup status: `/api/ai/status`
+- Groq chat: `POST /api/ai/chat`
 
-The API binds to `127.0.0.1:8765` by default and samples every 2 seconds.
+## Phase 4 — Performance Intelligence
 
-- Health: `http://127.0.0.1:8765/health`
-- Latest JSON snapshot: `http://127.0.0.1:8765/api/telemetry`
-- WebSocket stream: `ws://127.0.0.1:8765/ws/telemetry`
+The deterministic engine analyses sustained CPU, RAM, GPU, GPU-memory, thermal and disk conditions. The Insights panel displays measured evidence and recommendations. Process rankings are based on the collector's sampled process set and do not prove causation.
 
-For a machine-specific LHM address, pass it through `--lhm-url`, for example:
+## Phase 5 — Groq AI assistant
 
-```powershell
-.\.venv\Scripts\python.exe server.py --lhm-url http://192.168.0.105:8085/data.json
-```
+The assistant runs only when the user submits a question; no AI request is made for each telemetry sample. The Groq API key stays in the Python process and never reaches the renderer.
 
-The server is local-only by default. It exposes read-only telemetry and has no fan, process, power, or other system-control endpoints.
+1. Copy `.env.example` to `.env` in the repository root.
+2. Add your Groq key to `GROQ_API_KEY`. Keep `.env` private; it is git-ignored.
+3. Optionally set `VISYST_GROQ_MODEL`; default: `openai/gpt-oss-120b`.
+4. Restart Visyst after setting the key.
+
+The assistant has only three local read-only tools: current metrics, deterministic Phase 4 issues, and sampled CPU/memory process rankings. It cannot execute shell commands, read arbitrary files, terminate processes, control fans, or change power settings. Status/severity remains owned by deterministic Phase 4 rules. AI answers are advisory.
 
 ## Sensor notes
 
-- Missing sensors remain null/unavailable; no metrics are invented.
-- Intel integrated GPU shared memory is represented by `gpu_memory_type: "shared"` and `gpu_memory_*`. It is not dedicated VRAM.
-- Dedicated NVIDIA framebuffer memory remains available in `vram_*`, with matching unified `gpu_memory_*` fields.
-- Intel `D3D 3D` is preferred for GPU utilization. Individual video decode, copy, and processing engine loads are not treated as whole-GPU utilization.
-- Network `latency_ms` is TCP connection setup time, not ICMP ping.
-- The agent and API only read telemetry. They do not control fans/processes/power settings or connect to Groq.
-
-
-## Phase 4 — performance intelligence
-
-The telemetry tick now includes an intelligence object, also delivered on the existing WebSocket stream. The engine is deterministic and read-only.
-
-Default sustained rules:
-
-| Signal | Warning | Critical | Required duration |
-| --- | ---: | ---: | --- |
-| CPU usage | 85% | 95% | 15s / 8s |
-| RAM usage | 85% | 92% | 10s / 8s |
-| GPU utilization | 90% | — | 20s |
-| GPU memory usage | 85% | 95% | 10s / 8s |
-| CPU temperature | 80°C | 90°C | 8s / 5s |
-| GPU temperature | 85°C | 95°C | 8s / 5s |
-| Disk capacity used | 90% | 97% | 5s / 5s |
-
-The engine uses a five-point recovery band and three consecutive recovery samples to clear an active condition. These are configurable defaults, not universal hardware safety limits. High GPU utilization is reported as heavy load, not automatically as proof of a bottleneck. Missing sensors stay unknown and do not create zero-value or thermal alerts.
-
-Process intelligence ranks the collector's sampled top-CPU and top-memory processes separately. A process shown during CPU or RAM pressure is a potential contributor, not proof of causation. The collector samples each process once per telemetry tick and includes the union of the two rankings.
-
-Run tests from this directory with: .venv/Scripts/python.exe -m pytest -q tests
+- Missing sensors remain unavailable; the runtime does not invent readings.
+- Intel integrated GPU memory is shared system memory, not dedicated VRAM.
+- Network `latency_ms` measures TCP connection setup, not ICMP ping.

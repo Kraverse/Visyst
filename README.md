@@ -4,57 +4,61 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 
 ## Current status
 
-- **Phase 1 complete:** Electron desktop shell and the existing dashboard are in place.
-- **Phase 2 complete:** Read-only Python collectors are tracked in [`agent/runtime/`](agent/runtime/) and verified against real Windows laptop hardware.
-- **Phase 3 in progress:** A loopback-only FastAPI/WebSocket telemetry service is being added. The Electron dashboard will consume live readings while preserving its existing design.
-- **Later phases:** Performance intelligence, Groq AI, approval-based optimization, verification, and packaging.
+- **Phase 1 complete:** Electron desktop shell and floating dashboard.
+- **Phase 2 complete:** Read-only Python collectors verified against Windows laptop hardware.
+- **Phase 3 complete:** Loopback-only FastAPI and WebSocket telemetry service.
+- **Phase 4 complete:** Deterministic performance intelligence, sampled process analysis, live Insights integration and automated tests.
+- **Phase 5 implemented:** On-demand Groq assistant with a bounded, read-only telemetry tool registry. A local Groq API key is required to use it.
+- **Phases 6–8 planned:** Approval-based optimization, before/after verification, packaging and release.
 
 ## Stack
 
-- **Desktop shell:** Electron / Node.js
-- **Dashboard:** HTML, CSS, vanilla JavaScript
-- **Local monitoring:** Python, psutil, optional NVIDIA NVML and LibreHardwareMonitor
-- **Live bridge:** FastAPI + Uvicorn + WebSocket
-- **Planned AI:** Groq API (Phase 5)
+- Electron / Node.js desktop shell
+- HTML, CSS and vanilla JavaScript dashboard
+- Python / psutil monitoring
+- Optional NVIDIA NVML and LibreHardwareMonitor sensors
+- FastAPI + Uvicorn + WebSocket local bridge
+- Deterministic evidence-based performance rules
+- Groq Chat Completions API, invoked only on demand
 
-## Run the desktop dashboard
+## Setup and run (Windows)
 
-Requires Node.js 18 or later.
+Requires Node.js 18+ and Python 3.9+.
 
-```powershell
+~~~powershell
 npm install
-npm start
-```
-
-## Run the Python runtime
-
-Requires Python 3.9 or later. From the repository root:
-
-```powershell
 Set-Location .\agent\runtime
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pytest -q
-```
+Set-Location ..\..
+~~~
 
-Start the Phase 3 local telemetry API (keep LHM's Remote Web Server enabled):
+Copy `.env.example` to `.env` in the repository root and add your own Groq API key. Do not commit `.env`.
 
-```powershell
-.\.venv\Scripts\python.exe server.py --lhm-url http://localhost:8085/data.json
-```
+Start LibreHardwareMonitor with its Remote Web Server enabled, then run:
 
-The service binds to `127.0.0.1:8765` by default. Its health endpoint is `/health`, its latest snapshot is `/api/telemetry`, and its live WebSocket is `/ws/telemetry`. Use `--lhm-url` for a machine-specific LHM address.
+~~~powershell
+$env:VISYST_LHM_URL = "http://192.168.0.105:8085/data.json"
+npm start
+~~~
 
-## Safety and metric semantics
+Replace the example LHM address with the address/port actually shown by your LHM configuration. Electron starts the local Python service and reuses it if one is already running.
 
-- Phase 2 collection and the Phase 3 API are read-only. No fan, process, or power controls are exposed.
-- The telemetry API binds to loopback by default; it is not intended to be reachable from other devices.
-- Unsupported sensor values remain unavailable; the agent does not fabricate readings.
-- Intel integrated graphics may expose **shared system memory**, not dedicated VRAM. The agent labels that pool as `gpu_memory_type: "shared"` and does not populate dedicated `vram_*` fields from it.
-- GPU utilization uses an aggregate 3D/core sensor when available; video decode, copy, and other individual engines are not treated as whole-GPU utilization.
-- Network `latency_ms` is TCP connection setup time, not ICMP ping.
-- Hardware sensor availability varies by laptop, driver, firmware, and LibreHardwareMonitor support.
+## Local endpoints
+
+- Health: `http://127.0.0.1:8765/health`
+- Telemetry: `http://127.0.0.1:8765/api/telemetry`
+- WebSocket: `ws://127.0.0.1:8765/ws/telemetry`
+- Groq setup status: `http://127.0.0.1:8765/api/ai/status`
+- Groq chat: `POST http://127.0.0.1:8765/api/ai/chat`
+
+## AI and safety boundaries
+
+The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. It cannot execute shell commands, inspect arbitrary files, terminate processes, or control fans or power settings. Phase 4 remains the authority for system status and severity. AI answers are advisory and may be imperfect.
+
+Missing sensors remain unavailable, never zero or fabricated. Intel integrated graphics shared memory is not represented as dedicated VRAM. Network latency is TCP connection setup time, not ICMP ping.
 
 ## Roadmap
 

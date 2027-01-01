@@ -156,3 +156,59 @@ def test_telemetry_includes_live_intelligence_snapshot(monkeypatch):
         assert intelligence["active_issue_count"] == 0
         assert intelligence["issues"] == []
         assert intelligence["process_analysis"]["sampled_process_count"] == 0
+
+
+
+def test_ai_status_and_chat_endpoint_use_latest_telemetry(monkeypatch):
+    class FakeAssistant:
+        is_configured = True
+        model = "test-model"
+
+        async def chat(self, message, history, telemetry):
+            assert message == "Explain the current memory reading"
+            assert telemetry["ram"]["used_pct"] == 55.0
+            assert history == []
+            return {
+                "answer": "RAM usage is 55% in the latest sample.",
+                "model": self.model,
+                "tools_used": ["get_current_metrics"],
+            }
+
+    monkeypatch.setattr(server.ai_assistant, "GroqAssistant", lambda **kwargs: FakeAssistant())
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    monkeypatch.setattr(
+        server.collectors, "measure_tcp_connect_latency",
+        lambda **kwargs: {
+            "host": kwargs["host"], "port": kwargs["port"],
+            "method": "tcp_connect", "latency_ms": 9.0,
+        },
+    )
+    app = server.create_app(interval_seconds=0.02, use_lhm=False, groq_api_key="test-key")
+
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 2
+        response = client.get("/api/telemetry")
+        while response.status_code == 503 and time.monotonic() < deadline:
+            time.sleep(0.01)
+            response = client.get("/api/telemetry")
+        assert response.status_code == 200
+        status = client.get("/api/ai/status")
+        assert status.status_code == 200
+        assert status.json()["configured"] is True
+        chat = client.post("/api/ai/chat", json={"message": "Explain the current memory reading"})
+        assert chat.status_code == 200
+        assert chat.json()["answer"].startswith("RAM usage is 55%")
+        assert chat.json()["tools_used"] == ["get_current_metrics"]
+
+
+def test_ai_chat_fails_clearly_when_groq_key_is_missing(monkeypatch):
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    app = server.create_app(interval_seconds=0.02, use_lhm=False, groq_api_key="")
+
+    with TestClient(app) as client:
+        status = client.get("/api/ai/status")
+        assert status.status_code == 200
+        assert status.json()["configured"] is False
+        response = client.post("/api/ai/chat", json={"message": "How is my PC?"})
+        assert response.status_code == 503
+        assert "GROQ_API_KEY" in response.json()["detail"]

@@ -11,6 +11,9 @@ requests>=2.31.0
 fastapi>=0.115.0
 uvicorn[standard]>=0.30.0
 
+# Groq assistant loads the API key from environment or a local ignored .env file.
+python-dotenv>=1.0.1
+
 # Test runner and FastAPI TestClient dependency.
 pytest>=8.0.0
 httpx>=0.27.0

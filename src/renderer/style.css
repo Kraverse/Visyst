@@ -104,7 +104,7 @@
 
   /* ---------- collapsible panel ---------- */
   .panel{
-    max-height:420px;
+    max-height:620px;
     overflow:hidden;
     transition:max-height .2s ease;
   }
@@ -326,3 +326,30 @@
   overflow:hidden;
   text-overflow:ellipsis;
 }
+
+
+/* Phase 5 — compact, collapsible on-demand AI chat */
+.ai-chat{margin-top:12px;padding-top:10px;border-top:1px solid var(--hairline);}
+.ai-chat-toggle{
+  width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:0;border:0;background:transparent;color:var(--ink);font-family:inherit;
+  font-size:12.5px;font-weight:600;text-align:left;cursor:pointer;
+}
+.ai-chat-toggle:hover{color:var(--signal);}
+.ai-service-status{color:var(--faint);font-size:10.5px;font-weight:500;text-align:right;}
+.ai-chat-body{margin-top:9px;}
+.ai-chat-body[hidden]{display:none;}
+.ai-chat-messages{display:flex;flex-direction:column;gap:7px;max-height:124px;overflow:auto;padding:2px 2px 4px 0;}
+.ai-chat-placeholder{color:var(--faint);font-size:11.5px;line-height:1.4;}
+.ai-message{max-width:100%;border-radius:8px;padding:7px 9px;background:#f5f7fa;}
+.ai-message-user{align-self:flex-end;background:#eef2ff;}
+.ai-message-label{display:block;color:var(--mist);font-size:10px;font-weight:700;margin-bottom:3px;}
+.ai-message-content{margin:0;color:var(--ink);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;}
+.ai-message-meta{display:block;margin-top:4px;color:var(--faint);font-size:9.5px;}
+.ai-chat-form{display:flex;gap:7px;margin-top:8px;}
+.ai-chat-input{min-width:0;flex:1;border:1px solid var(--hairline);border-radius:7px;padding:8px 10px;outline:none;color:var(--ink);background:#fff;font:inherit;font-size:12px;}
+.ai-chat-input:focus{border-color:var(--signal);}
+.ai-chat-input:disabled{background:#f5f6f8;color:var(--faint);}
+.ai-chat-send{border:1px solid var(--signal);border-radius:7px;padding:0 14px;color:#fff;background:var(--signal);font:inherit;font-size:12px;font-weight:600;cursor:pointer;}
+.ai-chat-send:disabled{opacity:.45;cursor:not-allowed;}
+.ai-chat-footnote{margin-top:6px;color:var(--faint);font-size:10px;}

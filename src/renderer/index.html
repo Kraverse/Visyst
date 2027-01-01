@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <title>Visyst — System Vigilance</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws://127.0.0.1:8765" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:8765 ws://127.0.0.1:8765" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -99,6 +99,23 @@
 
       <div class="action-row" id="recommendationRow">
         <div class="action-text" id="recAction"></div>
+      </div>
+
+      <div class="ai-chat" id="aiChat">
+        <button class="ai-chat-toggle" id="aiChatToggle" type="button" aria-expanded="false" aria-controls="aiChatBody">
+          <span>Ask Visyst</span>
+          <span class="ai-service-status" id="aiServiceStatus">Checking Groq setup…</span>
+        </button>
+        <div class="ai-chat-body" id="aiChatBody" hidden>
+          <div class="ai-chat-messages" id="aiChatMessages" role="log" aria-live="polite">
+            <div class="ai-chat-placeholder">Ask about your current metrics, performance warnings, or sampled processes.</div>
+          </div>
+          <form class="ai-chat-form" id="aiChatForm">
+            <input class="ai-chat-input" id="aiChatInput" type="text" maxlength="1200" autocomplete="off" placeholder="Ask about your PC…" disabled />
+            <button class="ai-chat-send" id="aiChatSend" type="submit" disabled>Ask</button>
+          </form>
+          <div class="ai-chat-footnote">AI explanations are advisory. Visyst cannot change system settings in this phase.</div>
+        </div>
       </div>
     </div>
   </div>
