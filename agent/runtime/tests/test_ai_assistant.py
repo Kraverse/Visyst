@@ -156,7 +156,8 @@ def test_assistant_must_use_supplied_live_metrics_for_performance_questions():
     assert "Never tell the" in SYSTEM_PROMPT
     assert "exactly three" in SYSTEM_PROMPT
     assert "at most 220 words" in SYSTEM_PROMPT
-    assert "Do not tell users to kill MemCompression" in SYSTEM_PROMPT
+    assert "MemCompression is a Windows memory-management component" in SYSTEM_PROMPT
+    assert "Do not tell users to kill MemCompression" not in SYSTEM_PROMPT
 
 
 def test_performance_prompt_limits_output_and_avoids_false_paging_claims():
