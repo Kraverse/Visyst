@@ -40,7 +40,7 @@
 
   <div class="tabs">
     <button class="tab" id="tabFan">Fan control</button>
-    <button class="tab active" id="tabAI">AI assistant<span class="flag"></span></button>
+    <button class="tab active" id="tabAI">Insights<span class="flag" id="aiFlag"></span></button>
   </div>
 
   <div class="panel" id="panel">
@@ -80,30 +80,32 @@
     </div>
 
     <div class="panel-inner" id="panelAI">
-      <div class="issues-head">
-        <span class="issues-title">2 issues detected</span>
-        <span class="issues-meta">Preview, sample data</span>
+      <!--
+        Phase 4 UI preparation: this entire panel is driven by
+        renderInsights(issues) in renderer.js. Right now it's called once
+        with MOCK_INSIGHTS_ISSUES (clearly labeled below as preview data).
+        There is no detection logic here yet — a future Phase 4 backend
+        can call the same renderInsights() with real computed issues
+        without any markup changes.
+      -->
+      <div class="issues-head" id="insightsHead">
+        <div class="overview-left">
+          <span class="status-dot" id="statusDot"></span>
+          <span class="status-text" id="statusText"></span>
+          <span class="issues-count" id="issuesCount"></span>
+        </div>
+        <span class="issues-meta">Preview — mock data</span>
       </div>
 
-      <div class="issue-list">
-        <div class="issue">
-          <span class="tag critical">Critical</span>
-          <span>Disk usage at <span class="num">93%</span></span>
-        </div>
-        <div class="issue">
-          <span class="tag warn">Warning</span>
-          <span>GPU running at <span class="num">82%</span>, <span class="num">71°C</span></span>
-        </div>
+      <div class="issue-list" id="issueList"></div>
+
+      <div class="insights-empty" id="insightsEmpty">
+        <span class="empty-icon">✓</span>
+        <span class="empty-text">Your system is running normally. No performance issues detected.</span>
       </div>
 
-      <div class="action-row">
-        <div class="action-text">
-          <span class="lead">Recommended —</span>Increase fan speed to 85% and close <code>Chrome.exe</code> (12 tabs, 1.2 GB RAM)
-        </div>
-        <div class="action-btns">
-          <button class="btn btn-ghost">Dismiss</button>
-          <button class="btn btn-primary">Apply</button>
-        </div>
+      <div class="action-row" id="recommendationRow">
+        <div class="action-text" id="recAction"></div>
       </div>
     </div>
   </div>

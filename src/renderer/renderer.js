@@ -117,6 +117,90 @@ function renderTelemetry(tick) {
   setConnectionStatus(true, tick.sources?.lhm_available);
 }
 
+// ---------------------------------------------------------------------
+// Insights panel (Phase 4 UI preparation)
+//
+// This is UI scaffolding only — there is no detection logic here yet.
+// MOCK_INSIGHTS_ISSUES below is hand-written preview data, not derived
+// from live telemetry, and is clearly labeled as such in the panel
+// ("Preview — mock data"). A future Phase 4 backend can compute real
+// issues from the telemetry this dashboard already receives and render
+// them by calling renderInsights(realIssues) — the markup and styling
+// don't need to change.
+// ---------------------------------------------------------------------
+
+const SEVERITY_LABEL = { critical: "Critical", warning: "Warning", info: "Info" };
+const STATUS_LABEL = { critical: "Critical", warning: "Warning", healthy: "Healthy" };
+
+const MOCK_INSIGHTS_ISSUES = [
+  {
+    id: "disk-93",
+    severity: "critical",
+    category: "Storage",
+    title: "Disk usage approaching capacity",
+    evidence: "System drive at 93% used",
+    recommendation: "Free up space, or move large files to another drive.",
+  },
+  {
+    id: "gpu-hot",
+    severity: "warning",
+    category: "GPU",
+    title: "GPU running hot under load",
+    evidence: "Utilization 82%, temperature 71°C",
+    recommendation: "Increase fan speed to 85%, or improve case airflow.",
+  },
+];
+
+function overallInsightsStatus(issues) {
+  if (issues.some((i) => i.severity === "critical")) return "critical";
+  if (issues.some((i) => i.severity === "warning")) return "warning";
+  return "healthy";
+}
+
+function renderInsights(issues) {
+  const statusDot = document.getElementById("statusDot");
+  const statusText = document.getElementById("statusText");
+  const issuesCount = document.getElementById("issuesCount");
+  const list = document.getElementById("issueList");
+  const empty = document.getElementById("insightsEmpty");
+  const recommendationRow = document.getElementById("recommendationRow");
+  const recAction = document.getElementById("recAction");
+  const flag = document.getElementById("aiFlag");
+  if (!statusDot || !statusText || !issuesCount || !list || !empty || !recommendationRow || !recAction) return;
+
+  const status = overallInsightsStatus(issues);
+  statusDot.className = `status-dot status-${status}`;
+  statusText.textContent = STATUS_LABEL[status];
+  issuesCount.textContent = issues.length === 0
+    ? "No active issues"
+    : `${issues.length} active issue${issues.length > 1 ? "s" : ""}`;
+
+  if (flag) flag.style.display = issues.length > 0 ? "inline-block" : "none";
+
+  if (issues.length === 0) {
+    list.style.display = "none";
+    recommendationRow.style.display = "none";
+    empty.style.display = "flex";
+    return;
+  }
+
+  list.style.display = "flex";
+  empty.style.display = "none";
+  recommendationRow.style.display = "flex";
+
+  list.innerHTML = issues.map((issue) => `
+    <div class="issue">
+      <span class="tag ${issue.severity}">${SEVERITY_LABEL[issue.severity] || "Info"}</span>
+      <span class="issue-category">${issue.category}</span>
+      <span class="issue-text">${issue.title} — ${issue.evidence}</span>
+    </div>
+  `).join("");
+
+  const [top, ...rest] = issues;
+  recAction.innerHTML = `<span class="lead">Recommended —</span> ${top.recommendation}`
+    + (rest.length > 0 ? ` <span class="rec-more">+${rest.length} more</span>` : "");
+}
+
 const hud = document.getElementById("hud");
 const chevron = document.getElementById("chevron");
 
@@ -259,3 +343,4 @@ function scheduleReconnect() {
 renderMetrics(null);
 setConnectionStatus(false);
 connectTelemetry();
+renderInsights(MOCK_INSIGHTS_ISSUES);

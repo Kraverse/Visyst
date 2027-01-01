@@ -114,12 +114,20 @@
 
   .issues-head{
     display:flex;
-    align-items:baseline;
+    align-items:center;
     justify-content:space-between;
     margin-bottom:11px;
   }
+  .overview-left{display:flex;align-items:center;gap:7px;}
   .issues-title{font-size:13px;font-weight:600;color:var(--ink);}
   .issues-meta{font-size:11px;color:var(--faint);}
+
+  .status-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--faint);}
+  .status-dot.status-critical{background:var(--alert);}
+  .status-dot.status-warning{background:var(--warn);}
+  .status-dot.status-healthy{background:var(--ok);}
+  .status-text{font-size:13px;font-weight:600;color:var(--ink);}
+  .issues-count{font-size:12px;color:var(--mist);}
 
   .issue-list{display:flex;flex-direction:column;}
   .issue{
@@ -141,7 +149,28 @@
   }
   .tag.critical{background:#fbeae8;color:var(--alert);}
   .tag.warn{background:#fdf1e4;color:var(--warn);}
+  .tag.info{background:var(--signal-soft);color:var(--signal);}
   .issue .num{font-weight:600;font-variant-numeric:tabular-nums;}
+  .issue-category{
+    font-size:10.5px;
+    font-weight:600;
+    color:var(--mist);
+    text-transform:uppercase;
+    letter-spacing:.02em;
+    flex-shrink:0;
+  }
+  .issue-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+  .insights-empty{
+    display:none;
+    align-items:center;
+    gap:8px;
+    font-size:13px;
+    color:var(--mist);
+    padding:10px 0;
+  }
+  .empty-icon{color:var(--ok);font-weight:700;}
+  .rec-more{color:var(--faint);font-weight:600;margin-left:4px;}
 
   .action-row{
     display:flex;
