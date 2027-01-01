@@ -69,10 +69,14 @@ def test_phase6_approval_ui_requires_explicit_confirmation_and_local_header():
     assert '"/restore"' in RENDERER
 
 
-def test_fan_controls_remain_disabled_without_verified_hardware_interface():
-    assert 'id="modeManual" disabled' in HTML
-    assert "Fan control is unavailable" in HTML
-    assert "fan-control interface" in HTML
+def test_cooling_panel_does_not_offer_unverified_fan_controls():
+    assert 'id="tabFan">Cooling' in HTML
+    assert 'id="coolingCpuTemp"' in HTML
+    assert 'id="coolingFanSensor"' in HTML
+    assert 'id="modeManual"' not in HTML
+    assert "zone-slider" not in HTML
+    assert "supported fan-speed control interface" in HTML
+    assert "embedded-controller or firmware registers" in HTML
 
 
 def test_ai_chat_normalizes_structured_errors_and_trims_history():
@@ -85,9 +89,12 @@ def test_ai_chat_normalizes_structured_errors_and_trims_history():
     assert "String(payload.answer)" not in RENDERER
 
 
-def test_fan_controls_are_labeled_unavailable_in_the_dashboard():
-    assert "Fan control is unavailable" in HTML
-    assert "fan-control interface" in HTML
+def test_cooling_panel_renders_only_detected_fan_rpm_sensors():
+    assert 'id="coolingFanReadings"' in HTML
+    assert 'id="coolingFanSensor"' in HTML
+    assert "tick?.fans" in RENDERER
+    assert "Not reported" in RENDERER
+    assert "Math.round(Number(fan.rpm))" in RENDERER
 
 
 
