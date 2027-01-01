@@ -30,7 +30,7 @@ PROPOSAL_TTL_SECONDS = 120
 MAX_HISTORY = 50
 APPROVAL_HEADER_VALUE = "explicit-user-approval"
 PROTECTED_PROCESS_NAMES = {
-    "system", "system idle process", "registry", "memory compression",
+    "system", "system idle process", "registry", "memory compression", "memcompression", "memorycompression", "wmiprvse.exe",
     "smss.exe", "csrss.exe", "wininit.exe", "services.exe", "lsass.exe",
     "winlogon.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe",
     "explorer.exe", "electron.exe", "visyst.exe", "librehardwaremonitor.exe",

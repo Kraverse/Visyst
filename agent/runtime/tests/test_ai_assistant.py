@@ -81,3 +81,78 @@ def test_fan_guidance_does_not_claim_visyst_can_change_speed():
     assert "cannot currently change" in SYSTEM_PROMPT
     assert "manufacturer-provided" in SYSTEM_PROMPT
     assert "you cannot" in SYSTEM_PROMPT
+
+
+
+def test_live_telemetry_is_included_even_when_model_skips_tool_calls():
+    captured = []
+
+    def handler(request):
+        payload = json.loads(request.content.decode("utf-8"))
+        captured.append(payload)
+        return httpx.Response(200, json={"choices":[{"message":{
+            "role":"assistant",
+            "content":"Your live snapshot shows elevated RAM pressure. Start by reviewing Chrome tabs.",
+        }}]})
+
+    telemetry = {
+        "timestamp": "2027-01-01T09:00:00+00:00",
+        "cpu": {"total_usage_pct": 22.0},
+        "ram": {"used_pct": 90.1, "used_mb": 7147.0, "total_mb": 7933.0, "available_mb": 786.0},
+        "gpu": [],
+        "temperatures_c": {},
+        "storage": {"partitions": [{"mountpoint":"C:", "used_pct":40.0, "free_gb":280.0, "total_gb":475.0}]},
+        "intelligence": {
+            "overall_status":"warning",
+            "summary":"1 sustained performance issue(s) detected.",
+            "active_issue_count":1,
+            "issues":[{
+                "category":"memory",
+                "severity":"warning",
+                "title":"System memory pressure is elevated",
+                "evidence":{"value":90.1,"unit":"%","observed_duration_seconds":130,
+                            "used_mb":7147,"total_mb":7933},
+                "recommendation":"Review memory-heavy applications.",
+            }],
+        },
+        "top_processes":[
+            {"pid":101,"name":"chrome.exe","cpu_pct":66.0,"memory_mb":577.0},
+            {"pid":102,"name":"MemCompression","cpu_pct":1.0,"memory_mb":615.0},
+            {"pid":103,"name":"python.exe","cpu_pct":24.0,"memory_mb":79.0},
+        ],
+    }
+    assistant = GroqAssistant(api_key="test-key", transport=httpx.MockTransport(handler))
+    result = asyncio.run(assistant.chat("How can I improve my laptop performance?", [], telemetry))
+
+    assert result["answer"].startswith("Your live snapshot")
+    assert result["tools_used"] == []
+    assert len(captured) == 1
+    system_messages = [item["content"] for item in captured[0]["messages"] if item["role"] == "system"]
+    assert any("LATEST LIVE VISYST TELEMETRY SNAPSHOT" in item for item in system_messages)
+    snapshot_text = next(item for item in system_messages if "LATEST LIVE VISYST TELEMETRY SNAPSHOT" in item)
+    assert '"used_pct":90.1' in snapshot_text
+    assert '"observed_duration_seconds":130' in snapshot_text
+    assert '"name":"chrome.exe"' in snapshot_text
+    assert '"name":"MemCompression"' in snapshot_text
+    assert '"pid"' not in snapshot_text
+    assert captured[0]["max_completion_tokens"] == 950
+
+
+def test_live_snapshot_handles_non_finite_sensor_values():
+    from ai_assistant import _live_snapshot_message
+
+    snapshot = _live_snapshot_message({
+        "ram": {"used_pct": float("nan")},
+        "top_processes": [],
+    })
+    assert "NaN" not in snapshot
+    assert '"used_pct":null' in snapshot
+
+
+def test_assistant_must_use_supplied_live_metrics_for_performance_questions():
+    from ai_assistant import SYSTEM_PROMPT
+
+    assert "included with EVERY user" in SYSTEM_PROMPT
+    assert "Never tell the" in SYSTEM_PROMPT
+    assert "3–5 prioritized, low-risk steps" in SYSTEM_PROMPT
+    assert "Do not tell users to kill MemCompression" in SYSTEM_PROMPT

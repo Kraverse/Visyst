@@ -41,7 +41,7 @@ The deterministic engine analyses sustained CPU, RAM, GPU, GPU-memory, thermal a
 
 ## Phase 5 — Groq AI assistant
 
-The assistant runs only when the user submits a question; no AI request is made for each telemetry sample. The Groq API key stays in the Python process and never reaches the renderer. The AI tools are read-only.
+The assistant runs only when the user submits a question; no AI request is made for each telemetry sample. Every chat turn receives a compact snapshot of current metrics, Phase 4 issues and top sampled processes; the model no longer has to request a tool call to see live telemetry. The Groq API key stays in the Python process and never reaches the renderer. The AI tools are read-only.
 
 1. Copy `.env.example` to `.env` in the repository root.
 2. Add your Groq key to `GROQ_API_KEY`. Keep `.env` private; it is git-ignored.

@@ -677,6 +677,14 @@ function makeActionButton(label, onClick, className) {
   return button;
 }
 
+const UI_PROTECTED_PROCESS_NAMES = new Set([
+  "system", "systemidleprocess", "registry", "memorycompression",
+  "memcompression", "smss.exe", "csrss.exe", "wininit.exe", "services.exe",
+  "lsass.exe", "winlogon.exe", "svchost.exe", "fontdrvhost.exe", "dwm.exe",
+  "explorer.exe", "electron.exe", "visyst.exe", "librehardwaremonitor.exe",
+  "wmiprvse.exe",
+]);
+
 function renderProcessActions(processes) {
   const container = document.getElementById("optimizationCandidates");
   if (!container) return;
@@ -718,10 +726,18 @@ function renderProcessActions(processes) {
     details.append(name, stats);
     const actions = document.createElement("div");
     actions.className = "optimization-process-actions";
-    actions.append(
-      makeActionButton("Lower priority", () => prepareOptimization(process.pid, "lower_priority")),
-      makeActionButton("Ask to close", () => prepareOptimization(process.pid, "request_close"), "optimization-button subtle")
-    );
+    const processKey = String(process.name).toLowerCase().replace(/\s+/g, "");
+    if (UI_PROTECTED_PROCESS_NAMES.has(processKey)) {
+      const protectedLabel = document.createElement("span");
+      protectedLabel.className = "optimization-protected-label";
+      protectedLabel.textContent = "Protected Windows process — no actions";
+      actions.appendChild(protectedLabel);
+    } else {
+      actions.append(
+        makeActionButton("Lower priority", () => prepareOptimization(process.pid, "lower_priority")),
+        makeActionButton("Ask to close", () => prepareOptimization(process.pid, "request_close"), "optimization-button subtle")
+      );
+    }
     row.append(details, actions);
     container.appendChild(row);
   }

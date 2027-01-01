@@ -61,7 +61,7 @@ Replace the example LHM address with the address/port actually shown by your LHM
 
 ## AI and safety boundaries
 
-The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. AI cannot execute system actions or approve changes.
+The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. Every chat turn receives a compact snapshot of current metrics, Phase 4 issues and top sampled processes; the model no longer has to request a tool call to see live telemetry. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. AI cannot execute system actions or approve changes.
 
 Phase 6 process actions are separate from the AI tool registry. The current Windows actions are:
 - **Ask app to close:** posts WM_CLOSE to visible windows of the selected user-owned process. It respects the app's own save prompts and never force-terminates it.
