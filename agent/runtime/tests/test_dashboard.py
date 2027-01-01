@@ -50,3 +50,26 @@ def test_groq_chat_panel_is_on_demand_and_uses_local_api_only():
 def test_ai_response_is_rendered_as_text_not_html():
     assert "body.textContent = String(content || \"\")" in RENDERER
     assert "body.innerHTML" not in RENDERER
+
+
+def test_ai_answers_use_safe_markdown_renderer_for_tables_lists_and_code():
+    assert "renderSafeMarkdown(body" in RENDERER
+    assert "createElement(\"table\")" in RENDERER
+    assert "createElement(\"ul\")" in RENDERER
+    assert "body.innerHTML" not in RENDERER
+
+
+def test_phase6_approval_ui_requires_explicit_confirmation_and_local_header():
+    assert 'id="optimizationSection"' in HTML
+    assert 'id="optimizationCandidates"' in HTML
+    assert "X-Visyst-Local-Action" in RENDERER
+    assert "window.confirm(" in RENDERER
+    assert '"/approve"' in RENDERER
+    assert '"/cancel"' in RENDERER
+    assert '"/restore"' in RENDERER
+
+
+def test_fan_controls_remain_disabled_without_verified_hardware_interface():
+    assert 'id="modeManual" disabled' in HTML
+    assert "Fan control is unavailable" in HTML
+    assert "fan-control interface" in HTML

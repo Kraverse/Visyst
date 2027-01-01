@@ -212,3 +212,47 @@ def test_ai_chat_fails_clearly_when_groq_key_is_missing(monkeypatch):
         response = client.post("/api/ai/chat", json={"message": "How is my PC?"})
         assert response.status_code == 503
         assert "GROQ_API_KEY" in response.json()["detail"]
+
+
+
+def test_optimization_mutations_require_explicit_local_approval_header(monkeypatch):
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    app = server.create_app(
+        interval_seconds=0.02,
+        use_lhm=False,
+        optimization_manager=server.optimization.OptimizationManager(is_windows=False),
+    )
+
+    with TestClient(app) as client:
+        status = client.get("/api/optimization/status")
+        assert status.status_code == 200
+        assert status.json()["approval_required"] is True
+        assert status.json()["supported"] is False
+
+        response = client.post(
+            "/api/optimization/proposals",
+            json={"pid": 1234, "action": "request_close"},
+        )
+        assert response.status_code == 403
+        assert "explicit-approval" in response.json()["detail"]
+
+
+def test_optimization_api_reports_unsupported_actions_on_non_windows(monkeypatch):
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    app = server.create_app(
+        interval_seconds=0.02,
+        use_lhm=False,
+        optimization_manager=server.optimization.OptimizationManager(is_windows=False),
+    )
+
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 2
+        while client.get("/api/telemetry").status_code == 503 and time.monotonic() < deadline:
+            time.sleep(0.01)
+        response = client.post(
+            "/api/optimization/proposals",
+            headers={"X-Visyst-Local-Action": server.optimization.APPROVAL_HEADER_VALUE},
+            json={"pid": 1234, "action": "request_close"},
+        )
+        assert response.status_code == 501
+        assert "only on Windows" in response.json()["detail"]

@@ -50,33 +50,33 @@
       <div class="mode-row">
         <span class="mode-label">Fan mode</span>
         <div class="mode-switch">
-          <button class="mode-opt active" id="modeAuto">Auto</button>
-          <button class="mode-opt" id="modeManual">Manual</button>
+          <button class="mode-opt active" id="modeAuto" disabled>Auto</button>
+          <button class="mode-opt" id="modeManual" disabled>Manual</button>
         </div>
       </div>
 
       <div class="zones" id="zones">
         <div class="zone">
           <span class="zone-label">CPU fan</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="52" disabled>
-          <span class="zone-val">52%</span>
-          <span class="zone-rpm">1,460 rpm</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
+          <span class="zone-val">—</span>
+          <span class="zone-rpm">Unavailable</span>
         </div>
         <div class="zone">
           <span class="zone-label">GPU fan</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="68" disabled>
-          <span class="zone-val">68%</span>
-          <span class="zone-rpm">1,890 rpm</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
+          <span class="zone-val">—</span>
+          <span class="zone-rpm">Unavailable</span>
         </div>
         <div class="zone">
           <span class="zone-label">Case fans</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="45" disabled>
-          <span class="zone-val">45%</span>
-          <span class="zone-rpm">1,120 rpm</span>
+          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
+          <span class="zone-val">—</span>
+          <span class="zone-rpm">Unavailable</span>
         </div>
       </div>
 
-      <div class="fan-note" id="fanNote">Auto mode adjusts speed from temperature. Switch to Manual to set each zone yourself.</div>
+      <div class="fan-note" id="fanNote">Fan control is unavailable: no verified fan-control interface is exposed by this laptop. Visyst only reads supported fan sensors.</div>
     </div>
 
     <div class="panel-inner" id="panelAI">
@@ -91,6 +91,19 @@
 
       <div class="issue-list" id="issueList"></div>
       <div class="process-summary" id="processSummary">Waiting for process samples</div>
+
+      <details class="optimization-section" id="optimizationSection">
+        <summary>Process actions <span id="optimizationSupport">Checking support…</span></summary>
+        <div class="optimization-content">
+          <p class="optimization-explainer">Actions are optional, Windows-only and require a separate approval. Visyst never force-kills a process.</p>
+          <div id="optimizationCandidates" class="optimization-candidates">Waiting for sampled processes…</div>
+          <div id="optimizationProposals" class="optimization-proposals"></div>
+          <div class="optimization-history">
+            <strong>Recent approved actions</strong>
+            <div id="optimizationHistory">No approved actions yet.</div>
+          </div>
+        </div>
+      </details>
 
       <div class="insights-empty" id="insightsEmpty">
         <span class="empty-icon">✓</span>
@@ -114,7 +127,7 @@
             <input class="ai-chat-input" id="aiChatInput" type="text" maxlength="1200" autocomplete="off" placeholder="Ask about your PC…" disabled />
             <button class="ai-chat-send" id="aiChatSend" type="submit" disabled>Ask</button>
           </form>
-          <div class="ai-chat-footnote">AI explanations are advisory. Visyst cannot change system settings in this phase.</div>
+          <div class="ai-chat-footnote">AI explanations are advisory. Any supported system changes require a separate explicit approval.</div>
         </div>
       </div>
     </div>
