@@ -34,73 +34,76 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function loadLocalEnvironment(appRoot) {
+  const envPath = app.isPackaged
+    ? path.join(app.getPath("userData"), ".env")
+    : path.join(appRoot, ".env");
+
+  // Keep secrets in a per-user config file, never in the packaged app.
+  // Existing process environment values always take precedence.
+  try {
+    const contents = fs.readFileSync(envPath, "utf8");
+    for (const line of contents.split(/\r?\n/)) {
+      const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+      if (!match || Object.prototype.hasOwnProperty.call(process.env, match[1])) continue;
+      let value = match[2];
+      if ((value.startsWith('"') && value.endsWith('"')) ||
+          (value.startsWith("'") && value.endsWith("'"))) {
+        value = value.slice(1, -1);
+      } else {
+        value = value.replace(/\s+#.*$/, "");
+      }
+      process.env[match[1]] = value;
+    }
+  } catch (error) {
+    if (error.code !== "ENOENT") console.warn("[Visyst] Could not read local configuration:", error.message);
+  }
+  process.env.VISYST_ENV_FILE = envPath;
+  return envPath;
+}
+
 async function ensureTelemetryServer() {
-  // Reuse a server that the user started manually instead of creating a
-  // second process that would collide on port 8765.
   if (await checkTelemetryServer()) {
     console.info("[Visyst] Reusing the existing local telemetry server.");
     return;
   }
 
   const appRoot = path.resolve(__dirname, "..", "..");
-  const runtimeDir = path.join(appRoot, "agent", "runtime");
-  const pythonExecutable = path.join(
-    runtimeDir,
-    ".venv",
-    "Scripts",
-    "python.exe"
-  );
+  const envPath = loadLocalEnvironment(appRoot);
+  const runtimeDir = app.isPackaged
+    ? path.join(process.resourcesPath, "agent", "visyst-agent")
+    : path.join(appRoot, "agent", "runtime");
+  const pythonExecutable = app.isPackaged
+    ? path.join(runtimeDir, "visyst-agent.exe")
+    : path.join(runtimeDir, ".venv", "Scripts", "python.exe");
   const serverScript = path.join(runtimeDir, "server.py");
 
-  if (!fs.existsSync(pythonExecutable) || !fs.existsSync(serverScript)) {
-    console.error(
-      "[Visyst] Local telemetry server was not started. " +
-      "Run the Python runtime setup, or start server.py manually."
-    );
+  if (!fs.existsSync(pythonExecutable) || (!app.isPackaged && !fs.existsSync(serverScript))) {
+    console.error("[Visyst] Local telemetry runtime is missing. Reinstall Visyst or complete the Python runtime setup.");
     return;
   }
 
-  const args = [
-    serverScript,
-    "--host",
-    TELEMETRY_HOST,
-    "--port",
-    String(TELEMETRY_PORT),
-  ];
-
-  // LHM's address can differ between computers and networks. Set this
-  // environment variable when starting Visyst; never hardcode a LAN IP.
-  if (process.env.VISYST_LHM_URL) {
-    args.push("--lhm-url", process.env.VISYST_LHM_URL);
-  }
+  const args = app.isPackaged
+    ? ["--host", TELEMETRY_HOST, "--port", String(TELEMETRY_PORT)]
+    : [serverScript, "--host", TELEMETRY_HOST, "--port", String(TELEMETRY_PORT)];
+  if (process.env.VISYST_LHM_URL) args.push("--lhm-url", process.env.VISYST_LHM_URL);
 
   try {
     telemetryProcess = spawn(pythonExecutable, args, {
       cwd: runtimeDir,
+      env: { ...process.env, VISYST_ENV_FILE: envPath },
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
     ownsTelemetryProcess = true;
-
-    telemetryProcess.stdout.on("data", (chunk) => {
-      console.info("[Visyst telemetry]", chunk.toString().trimEnd());
-    });
-    telemetryProcess.stderr.on("data", (chunk) => {
-      console.info("[Visyst telemetry]", chunk.toString().trimEnd());
-    });
-    telemetryProcess.on("error", (error) => {
-      console.error("[Visyst] Failed to start telemetry server:", error);
-    });
+    telemetryProcess.stdout.on("data", (chunk) => console.info("[Visyst telemetry]", chunk.toString().trimEnd()));
+    telemetryProcess.stderr.on("data", (chunk) => console.info("[Visyst telemetry]", chunk.toString().trimEnd()));
+    telemetryProcess.on("error", (error) => console.error("[Visyst] Failed to start telemetry runtime:", error));
     telemetryProcess.on("exit", (code, signal) => {
-      console.info(
-        `[Visyst] Telemetry server exited (code=${code}, signal=${signal}).`
-      );
+      console.info(`[Visyst] Telemetry runtime exited (code=${code}, signal=${signal}).`);
       telemetryProcess = null;
       ownsTelemetryProcess = false;
     });
-
-    // Give Uvicorn time to bind the loopback port. The renderer independently
-    // retries its WebSocket connection if startup takes longer.
     for (let attempt = 0; attempt < 40; attempt += 1) {
       if (await checkTelemetryServer()) {
         console.info("[Visyst] Local telemetry server is ready.");
@@ -109,10 +112,9 @@ async function ensureTelemetryServer() {
       if (isQuitting || !telemetryProcess) return;
       await sleep(250);
     }
-
-    console.error("[Visyst] Telemetry server did not become ready within 10 seconds.");
+    console.error("[Visyst] Telemetry runtime did not become ready within 10 seconds.");
   } catch (error) {
-    console.error("[Visyst] Could not launch the telemetry server:", error);
+    console.error("[Visyst] Could not launch telemetry runtime:", error);
   }
 }
 

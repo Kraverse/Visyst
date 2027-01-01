@@ -11,7 +11,7 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - **Phase 5 complete:** On-demand Groq assistant with a bounded, read-only telemetry tool registry.
 - **Phase 6 complete:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
 - **Phase 7 implemented:** Persistent local SQLite action history, 15-second before/after telemetry verification, and a measured Visyst runtime overhead indicator. Full process scans are cached and refreshed every 10 seconds by default.
-- **Phase 8 planned:** Windows packaging and release.
+- **Phase 8 implemented:** Windows NSIS installer workflow with a bundled PyInstaller telemetry runtime and per-user configuration.
 
 ## Stack
 
@@ -24,7 +24,13 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - Groq Chat Completions API, invoked only on demand
 - Approval-gated Windows process actions
 
-## Setup and run (Windows)
+## Install the Windows release
+
+Run the `Visyst-Setup-0.1.0.exe` installer from the successful **Windows packaging** GitHub Actions artifact. The installer creates Start Menu and desktop shortcuts. The telemetry Python runtime is bundled; Python does not need to be installed separately. LibreHardwareMonitor remains an optional external sensor provider and must be running with its Remote Web Server enabled for those extra sensors.
+
+For the installed app, create `%APPDATA%\\Visyst\\.env` and add your own settings (see `.env.example`): `GROQ_API_KEY`, optional `VISYST_GROQ_MODEL`, and `VISYST_LHM_URL`. Do not put secrets in the installation directory or commit them. Restart Visyst after editing the file.
+
+## Setup and run (development)
 
 Requires Node.js 18+ and Python 3.9+.
 
@@ -81,10 +87,10 @@ Missing sensors remain unavailable, never zero or fabricated. Intel integrated g
 5. Groq AI assistant
 6. Approval-based agentic optimization
 7. Before/after verification and persistent action history — implemented
-8. Windows packaging and release — next
+8. Windows packaging and release — implemented; installer artifact still requires a successful Windows Actions run and clean-machine verification
 
 Each successful action is followed by a telemetry snapshot after 15 seconds. The UI reports measured CPU/RAM/temperature/GPU differences when available; concurrent workload changes mean the comparison does not prove the action caused the differences.
 
 ## License
 
-No license has been added yet.
+No license has been added yet. The current Windows installer is unsigned; Windows SmartScreen may show an unknown-publisher warning until a code-signing certificate is configured.

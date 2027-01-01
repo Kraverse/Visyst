@@ -64,3 +64,8 @@ Fan control remains disabled: LibreHardwareMonitor sensor readings do not provid
 - Missing sensors remain unavailable; the runtime does not invent readings.
 - Intel integrated GPU memory is shared system memory, not dedicated VRAM.
 - Network `latency_ms` measures TCP connection setup, not ICMP ping.
+
+
+## Packaged Windows runtime
+
+The Windows installer bundles a PyInstaller onedir build of `server.py` under the app resources, so end users do not need a separate Python installation. In an installed build, the app reads optional configuration from `%APPDATA%\\Visyst\\.env`; the API key is never bundled. LibreHardwareMonitor remains optional and external.

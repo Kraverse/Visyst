@@ -7,10 +7,47 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "lint:html": "echo \"No HTML linter configured yet\" && exit 0"
+    "lint:html": "echo \"No HTML linter configured yet\" && exit 0",
+    "dist:win": "npx --yes electron-builder@26 --win nsis --x64"
   },
   "devDependencies": {
     "electron": "^33.0.0"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "build": {
+    "appId": "com.kraverse.visyst",
+    "productName": "Visyst",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "agent/runtime/dist/visyst-agent",
+        "to": "agent/visyst-agent"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Visyst-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Visyst"
+    }
+  }
 }
