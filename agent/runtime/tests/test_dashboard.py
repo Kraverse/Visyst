@@ -73,3 +73,18 @@ def test_fan_controls_remain_disabled_without_verified_hardware_interface():
     assert 'id="modeManual" disabled' in HTML
     assert "Fan control is unavailable" in HTML
     assert "fan-control interface" in HTML
+
+
+def test_ai_chat_normalizes_structured_errors_and_trims_history():
+    assert "formatAIErrorDetail" in RENDERER
+    assert "Array.isArray(detail)" in RENDERER
+    assert "item.msg" in RENDERER
+    assert "prepareAIHistory(aiConversation)" in RENDERER
+    assert "item.content.trim().slice(0, 1600)" in RENDERER
+    assert "response.text()" in RENDERER
+    assert "String(payload.answer)" not in RENDERER
+
+
+def test_fan_controls_are_labeled_unavailable_in_the_dashboard():
+    assert "Fan control is unavailable" in HTML
+    assert "fan-control interface" in HTML
