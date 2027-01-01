@@ -294,7 +294,7 @@ class OptimizationManager:
             if proposal["action"] == "lower_priority":
                 process.nice(BELOW_NORMAL_PRIORITY_CLASS)
                 actual = int(process.nice())
-                if actual != int(psutil.BELOW_NORMAL_PRIORITY_CLASS):
+                if actual != BELOW_NORMAL_PRIORITY_CLASS:
                     raise OptimizationError("Windows did not confirm the requested Below Normal priority.", 502)
                 record.update({
                     "status": "applied",
@@ -348,7 +348,7 @@ class OptimizationManager:
         if abs(created - float(record["process_create_time"])) > 0.01:
             raise OptimizationError("The original process has exited or its PID was reused.", 409)
         try:
-            if int(process.nice()) != int(psutil.BELOW_NORMAL_PRIORITY_CLASS):
+            if int(process.nice()) != BELOW_NORMAL_PRIORITY_CLASS:
                 raise OptimizationError("The process priority changed outside Visyst. Refusing to overwrite that change.", 409)
             process.nice(int(record["previous_priority"]))
             restored = int(process.nice()) == int(record["previous_priority"])

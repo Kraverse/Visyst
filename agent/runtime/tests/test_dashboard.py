@@ -55,7 +55,7 @@ def test_ai_response_is_rendered_as_text_not_html():
 def test_ai_answers_use_safe_markdown_renderer_for_tables_lists_and_code():
     assert "renderSafeMarkdown(body" in RENDERER
     assert "createElement(\"table\")" in RENDERER
-    assert "createElement(\"ul\")" in RENDERER
+    assert 'document.createElement(ordered ? "ol" : "ul")' in RENDERER
     assert "body.innerHTML" not in RENDERER
 
 
