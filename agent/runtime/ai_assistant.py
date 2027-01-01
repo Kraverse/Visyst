@@ -8,7 +8,7 @@ import httpx
 
 try:
     from dotenv import load_dotenv
-    load_dotenv()
+    load_dotenv(dotenv_path=os.environ.get("VISYST_ENV_FILE") or None)
 except ImportError:
     pass
 

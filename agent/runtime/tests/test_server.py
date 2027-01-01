@@ -77,9 +77,15 @@ def test_websocket_streams_latest_and_new_ticks(monkeypatch):
         with client.websocket_connect("/ws/telemetry") as websocket:
             first = websocket.receive_json()
             second = websocket.receive_json()
+            # A sampler tick can race with subscription and duplicate the
+            # initial snapshot in the one-slot queue. Ignore duplicates until
+            # the next genuinely new sample arrives.
+            deadline = time.monotonic() + 1.0
+            while second["sequence"] == first["sequence"] and time.monotonic() < deadline:
+                second = websocket.receive_json()
             assert first["cpu"]["total_usage_pct"] == 12.5
             assert second["cpu"]["total_usage_pct"] == 12.5
-            assert first["sequence"] != second["sequence"]
+            assert second["sequence"] != first["sequence"]
 
 
 def test_latency_probe_runs_once_per_configured_interval(monkeypatch):
