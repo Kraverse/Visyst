@@ -137,3 +137,13 @@ def test_pid_reuse_is_detected_before_approval():
     with pytest.raises(OptimizationError) as exc:
         manager.approve(proposal["proposal_id"])
     assert exc.value.status_code == 409
+
+
+
+def test_memory_compression_and_wmi_provider_are_protected():
+    manager, proc, samples = setup_manager()
+    for protected_name in ("MemCompression", "WmiPrvSE.exe"):
+        proc._name = protected_name
+        samples[0]["name"] = protected_name
+        with pytest.raises(OptimizationError):
+            manager.create_proposal(pid=1234, action="lower_priority", sampled_processes=samples)

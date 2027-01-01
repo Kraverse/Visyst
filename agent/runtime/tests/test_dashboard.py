@@ -88,3 +88,10 @@ def test_ai_chat_normalizes_structured_errors_and_trims_history():
 def test_fan_controls_are_labeled_unavailable_in_the_dashboard():
     assert "Fan control is unavailable" in HTML
     assert "fan-control interface" in HTML
+
+
+
+def test_protected_windows_processes_are_not_offered_process_actions():
+    assert '"memcompression"' in RENDERER
+    assert '"wmiprvse.exe"' in RENDERER
+    assert "Protected Windows process — no actions" in RENDERER
