@@ -8,8 +8,9 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - **Phase 2 complete:** Read-only Python collectors verified against Windows laptop hardware.
 - **Phase 3 complete:** Loopback-only FastAPI and WebSocket telemetry service.
 - **Phase 4 complete:** Deterministic performance intelligence, sampled process analysis, live Insights integration and automated tests.
-- **Phase 5 implemented:** On-demand Groq assistant with a bounded, read-only telemetry tool registry. A local Groq API key is required to use it.
-- **Phases 6–8 planned:** Approval-based optimization, before/after verification, packaging and release.
+- **Phase 5 complete:** On-demand Groq assistant with a bounded, read-only telemetry tool registry.
+- **Phase 6 implemented:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
+- **Phases 7–8 planned:** Before/after verification, persistent action history, packaging and release.
 
 ## Stack
 
@@ -20,6 +21,7 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - FastAPI + Uvicorn + WebSocket local bridge
 - Deterministic evidence-based performance rules
 - Groq Chat Completions API, invoked only on demand
+- Approval-gated Windows process actions
 
 ## Setup and run (Windows)
 
@@ -53,10 +55,19 @@ Replace the example LHM address with the address/port actually shown by your LHM
 - WebSocket: `ws://127.0.0.1:8765/ws/telemetry`
 - Groq setup status: `http://127.0.0.1:8765/api/ai/status`
 - Groq chat: `POST http://127.0.0.1:8765/api/ai/chat`
+- Optimization support: `GET /api/optimization/status`
+- Pending proposals: `GET /api/optimization/pending`
+- Action history: `GET /api/optimization/history`
 
 ## AI and safety boundaries
 
-The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. It cannot execute shell commands, inspect arbitrary files, terminate processes, or control fans or power settings. Phase 4 remains the authority for system status and severity. AI answers are advisory and may be imperfect.
+The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. AI cannot execute system actions or approve changes.
+
+Phase 6 process actions are separate from the AI tool registry. The current Windows actions are:
+- **Ask app to close:** posts WM_CLOSE to visible windows of the selected user-owned process. It respects the app's own save prompts and never force-terminates it.
+- **Lower process priority:** moves a Normal/Above Normal process to Below Normal and records the previous value for restoration.
+
+Every action is proposed first, expires after two minutes, revalidates PID/name/owner/create-time, and requires a separate approval button plus confirmation dialog. Protected Windows processes, Visyst, LibreHardwareMonitor, other users' processes and unsupported platforms are rejected. Action history is currently kept in memory for the running session. Fan writes remain unavailable because no verified fan-control interface is exposed by this device.
 
 Missing sensors remain unavailable, never zero or fabricated. Intel integrated graphics shared memory is not represented as dedicated VRAM. Network latency is TCP connection setup time, not ICMP ping.
 
@@ -68,7 +79,7 @@ Missing sensors remain unavailable, never zero or fabricated. Intel integrated g
 4. Performance intelligence and bottleneck detection
 5. Groq AI assistant
 6. Approval-based agentic optimization
-7. Before/after verification and action history
+7. Before/after verification and persistent action history
 8. Windows packaging and release
 
 ## License

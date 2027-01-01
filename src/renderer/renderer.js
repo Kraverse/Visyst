@@ -116,6 +116,7 @@ function renderTelemetry(tick) {
   renderNetwork(tick);
   setConnectionStatus(true, tick.sources?.lhm_available);
   renderInsights(tick.intelligence);
+  renderProcessActions(tick.top_processes);
 }
 
 // ---------------------------------------------------------------------
@@ -287,16 +288,12 @@ const fanNote = document.getElementById("fanNote");
 const sliders = document.querySelectorAll(".zone-slider");
 
 modeAuto.addEventListener("click", () => {
-  modeAuto.classList.add("active");
-  modeManual.classList.remove("active");
   sliders.forEach((slider) => { slider.disabled = true; });
-  fanNote.textContent = "Auto mode adjusts speed from temperature. Switch to Manual to set each zone yourself.";
+  fanNote.textContent = "Fan control is unavailable: this device has no verified fan-control interface. Visyst only reads supported fan sensors.";
 });
 modeManual.addEventListener("click", () => {
-  modeManual.classList.add("active");
-  modeAuto.classList.remove("active");
-  sliders.forEach((slider) => { slider.disabled = false; });
-  fanNote.textContent = "Manual mode holds each fan at the speed you set, regardless of temperature.";
+  sliders.forEach((slider) => { slider.disabled = true; });
+  fanNote.textContent = "Fan control is unavailable: this device has no verified fan-control interface. Visyst only reads supported fan sensors.";
 });
 
 sliders.forEach((slider) => {
@@ -427,9 +424,13 @@ function appendAIMessage(role, content, meta) {
   const label = document.createElement("span");
   label.className = "ai-message-label";
   label.textContent = role === "user" ? "You" : "Visyst AI";
-  const body = document.createElement("p");
+  const body = document.createElement("div");
   body.className = "ai-message-content";
-  body.textContent = String(content || "");
+  if (role === "assistant") {
+    renderSafeMarkdown(body, String(content || ""));
+  } else {
+    body.textContent = String(content || "");
+  }
   item.append(label, body);
   if (meta) {
     const note = document.createElement("span");
@@ -439,6 +440,456 @@ function appendAIMessage(role, content, meta) {
   }
   aiChatMessages.appendChild(item);
   aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+}
+
+function appendInlineMarkdown(parent, source) {
+  const text = String(source || "");
+  const codeMarker = String.fromCharCode(96);
+  let position = 0;
+
+  function appendText(value) {
+    if (value) parent.appendChild(document.createTextNode(value));
+  }
+  function findClosing(marker, from) {
+    return text.indexOf(marker, from);
+  }
+
+  while (position < text.length) {
+    let node = null;
+    let end = position;
+
+    if (text.startsWith("**", position) || text.startsWith("__", position)) {
+      const marker = text.slice(position, position + 2);
+      const close = findClosing(marker, position + 2);
+      if (close > position + 2) {
+        node = document.createElement("strong");
+        appendInlineMarkdown(node, text.slice(position + 2, close));
+        end = close + 2;
+      }
+    } else if (text.startsWith("~~", position)) {
+      const close = findClosing("~~", position + 2);
+      if (close > position + 2) {
+        node = document.createElement("del");
+        appendInlineMarkdown(node, text.slice(position + 2, close));
+        end = close + 2;
+      }
+    } else if (text[position] === codeMarker) {
+      const close = findClosing(codeMarker, position + 1);
+      if (close > position + 1) {
+        node = document.createElement("code");
+        node.textContent = text.slice(position + 1, close);
+        end = close + 1;
+      }
+    } else if (text[position] === "*" || text[position] === "_") {
+      const marker = text[position];
+      const close = findClosing(marker, position + 1);
+      if (close > position + 1 && text[position + 1] !== " ") {
+        node = document.createElement("em");
+        appendInlineMarkdown(node, text.slice(position + 1, close));
+        end = close + 1;
+      }
+    } else if (text[position] === "[") {
+      const labelEnd = text.indexOf("](", position + 1);
+      const urlEnd = labelEnd >= 0 ? text.indexOf(")", labelEnd + 2) : -1;
+      if (labelEnd > position + 1 && urlEnd > labelEnd + 2) {
+        const href = text.slice(labelEnd + 2, urlEnd);
+        try {
+          const parsed = new URL(href);
+          if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+            node = document.createElement("a");
+            node.href = parsed.href;
+            node.target = "_blank";
+            node.rel = "noopener noreferrer";
+            node.textContent = text.slice(position + 1, labelEnd);
+            end = urlEnd + 1;
+          }
+        } catch (error) {
+          node = null;
+        }
+      }
+    }
+
+    if (node) {
+      parent.appendChild(node);
+      position = end;
+      continue;
+    }
+
+    const plainStart = position;
+    position += 1;
+    while (position < text.length) {
+      const char = text[position];
+      if (char === codeMarker || char === "[" || char === "*" || char === "_" || char === "~") break;
+      position += 1;
+    }
+    appendText(text.slice(plainStart, position));
+  }
+}
+
+function splitMarkdownTableRow(line) {
+  return String(line || "").trim().replace(/^\|/, "").replace(/\|$/, "")
+    .split("|").map((cell) => cell.trim());
+}
+
+function renderSafeMarkdown(container, markdown) {
+  const lines = String(markdown || "").replace(/\r\n?/g, "\n").split("\n");
+  let index = 0;
+
+  function isTableSeparator(line) {
+    const cells = splitMarkdownTableRow(line);
+    return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  }
+  function isBlockStart(line) {
+    return /^(#{1,3}\s|\s*[-*+]\s+|\s*\d+\.\s+|>\s?|\s*```|\s*---+\s*$)/.test(line);
+  }
+
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) { index += 1; continue; }
+
+    if (/^\s*```/.test(line)) {
+      index += 1;
+      const codeLines = [];
+      while (index < lines.length && !/^\s*```/.test(lines[index])) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.textContent = codeLines.join("\n");
+      pre.appendChild(code);
+      container.appendChild(pre);
+      continue;
+    }
+
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      const node = document.createElement("h" + heading[1].length);
+      appendInlineMarkdown(node, heading[2]);
+      container.appendChild(node);
+      index += 1;
+      continue;
+    }
+
+    if (/^\s*---+\s*$/.test(line)) {
+      container.appendChild(document.createElement("hr"));
+      index += 1;
+      continue;
+    }
+
+    if (index + 1 < lines.length && line.includes("|") && isTableSeparator(lines[index + 1])) {
+      const headers = splitMarkdownTableRow(line);
+      const table = document.createElement("table");
+      table.className = "ai-markdown-table";
+      const thead = document.createElement("thead");
+      const headerRow = document.createElement("tr");
+      headers.forEach((value) => {
+        const cell = document.createElement("th");
+        appendInlineMarkdown(cell, value);
+        headerRow.appendChild(cell);
+      });
+      thead.appendChild(headerRow);
+      table.appendChild(thead);
+      index += 2;
+      const tbody = document.createElement("tbody");
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        const values = splitMarkdownTableRow(lines[index]);
+        const row = document.createElement("tr");
+        headers.forEach((_value, cellIndex) => {
+          const cell = document.createElement("td");
+          appendInlineMarkdown(cell, values[cellIndex] || "");
+          row.appendChild(cell);
+        });
+        tbody.appendChild(row);
+        index += 1;
+      }
+      table.appendChild(tbody);
+      container.appendChild(table);
+      continue;
+    }
+
+    const listMatch = line.match(/^\s*([-*+]\s+|\d+\.\s+)(.*)$/);
+    if (listMatch) {
+      const ordered = /^\s*\d+\./.test(line);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      const matcher = ordered ? /^\s*\d+\.\s+(.*)$/ : /^\s*[-*+]\s+(.*)$/;
+      while (index < lines.length) {
+        const itemMatch = lines[index].match(matcher);
+        if (!itemMatch) break;
+        const item = document.createElement("li");
+        appendInlineMarkdown(item, itemMatch[1]);
+        list.appendChild(item);
+        index += 1;
+      }
+      container.appendChild(list);
+      continue;
+    }
+
+    if (/^>\s?/.test(line)) {
+      const quote = document.createElement("blockquote");
+      const quoteLines = [];
+      while (index < lines.length && /^>\s?/.test(lines[index])) {
+        quoteLines.push(lines[index].replace(/^>\s?/, ""));
+        index += 1;
+      }
+      appendInlineMarkdown(quote, quoteLines.join(" "));
+      container.appendChild(quote);
+      continue;
+    }
+
+    const paragraphLines = [];
+    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index])) {
+      paragraphLines.push(lines[index]);
+      index += 1;
+    }
+    if (!paragraphLines.length) {
+      paragraphLines.push(lines[index]);
+      index += 1;
+    }
+    const paragraph = document.createElement("p");
+    appendInlineMarkdown(paragraph, paragraphLines.join(" "));
+    container.appendChild(paragraph);
+  }
+}
+
+
+const OPTIMIZATION_API_BASE_URL = AI_API_BASE_URL + "/api/optimization";
+const optimizationSection = document.getElementById("optimizationSection");
+if (optimizationSection) {
+  optimizationSection.addEventListener("toggle", syncWindowHeight);
+}
+
+const LOCAL_ACTION_HEADERS = {
+  "Content-Type": "application/json",
+  "X-Visyst-Local-Action": "explicit-user-approval",
+};
+let optimizationSupported = false;
+let optimizationStatusLoaded = false;
+let latestProcessSnapshot = [];
+
+function makeActionButton(label, onClick, className) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className || "optimization-button";
+  button.textContent = label;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+function renderProcessActions(processes) {
+  const container = document.getElementById("optimizationCandidates");
+  if (!container) return;
+  latestProcessSnapshot = Array.isArray(processes) ? processes : [];
+  container.replaceChildren();
+
+  if (!optimizationStatusLoaded) {
+    container.textContent = "Checking Windows action support…";
+    return;
+  }
+  if (!optimizationSupported) {
+    container.textContent = "Process actions are unavailable on this platform.";
+    return;
+  }
+
+  const ranked = latestProcessSnapshot
+    .filter((item) => item && Number.isInteger(item.pid) && item.pid > 0 && item.name)
+    .slice()
+    .sort((a, b) => Math.max(Number(b.cpu_pct) || 0, (Number(b.memory_mb) || 0) / 80) -
+                    Math.max(Number(a.cpu_pct) || 0, (Number(a.memory_mb) || 0) / 80))
+    .slice(0, 4);
+
+  if (!ranked.length) {
+    container.textContent = "No sampled user processes are available yet.";
+    return;
+  }
+
+  for (const process of ranked) {
+    const row = document.createElement("div");
+    row.className = "optimization-process";
+    const details = document.createElement("div");
+    details.className = "optimization-process-details";
+    const name = document.createElement("strong");
+    name.textContent = String(process.name);
+    const stats = document.createElement("span");
+    stats.textContent =
+      "CPU " + (isValidMetric(process.cpu_pct) ? Number(process.cpu_pct).toFixed(0) + "%" : "—") +
+      " · RAM " + (isValidMetric(process.memory_mb) ? Number(process.memory_mb).toFixed(0) + " MB" : "—");
+    details.append(name, stats);
+    const actions = document.createElement("div");
+    actions.className = "optimization-process-actions";
+    actions.append(
+      makeActionButton("Lower priority", () => prepareOptimization(process.pid, "lower_priority")),
+      makeActionButton("Ask to close", () => prepareOptimization(process.pid, "request_close"), "optimization-button subtle")
+    );
+    row.append(details, actions);
+    container.appendChild(row);
+  }
+}
+
+async function loadOptimizationStatus() {
+  const label = document.getElementById("optimizationSupport");
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/status");
+    if (!response.ok) throw new Error("Status unavailable");
+    const result = await response.json();
+    optimizationSupported = result.supported === true;
+    optimizationStatusLoaded = true;
+    if (label) label.textContent = optimizationSupported ? "Approval required" : "Windows actions unavailable";
+    renderProcessActions(latestProcessSnapshot);
+    refreshOptimizationHistory();
+  } catch (error) {
+    optimizationStatusLoaded = false;
+    if (label) label.textContent = "Local action service unavailable";
+    const container = document.getElementById("optimizationCandidates");
+    if (container) container.textContent = "Could not connect to the local optimization service.";
+  }
+}
+
+async function prepareOptimization(pid, action) {
+  const container = document.getElementById("optimizationProposals");
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/proposals", {
+      method: "POST",
+      headers: LOCAL_ACTION_HEADERS,
+      body: JSON.stringify({ pid: pid, action: action }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not prepare this action.");
+    renderOptimizationProposal(result);
+    syncWindowHeight();
+  } catch (error) {
+    renderOptimizationNotice(error instanceof Error ? error.message : "Action proposal failed.", "error");
+  }
+}
+
+function renderOptimizationNotice(message, kind) {
+  const container = document.getElementById("optimizationProposals");
+  if (!container) return;
+  const notice = document.createElement("div");
+  notice.className = "optimization-notice " + (kind || "");
+  notice.textContent = String(message);
+  container.prepend(notice);
+}
+
+function renderOptimizationProposal(proposal) {
+  const container = document.getElementById("optimizationProposals");
+  if (!container) return;
+  const card = document.createElement("div");
+  card.className = "optimization-proposal";
+  const heading = document.createElement("strong");
+  heading.textContent = proposal.title || "Optimization proposal";
+  const description = document.createElement("p");
+  description.textContent = proposal.description || "";
+  const risk = document.createElement("p");
+  risk.className = "optimization-risk";
+  risk.textContent = "Risk: " + String(proposal.risk || "Review before approving.");
+  const target = document.createElement("small");
+  target.textContent = String(proposal.process_name) + " · PID " + String(proposal.pid) +
+    " · expires in about " + Math.max(0, Math.ceil((Number(proposal.expires_at) * 1000 - Date.now()) / 1000)) + "s";
+  const controls = document.createElement("div");
+  controls.className = "optimization-proposal-actions";
+  controls.append(
+    makeActionButton("Approve & apply", () => approveOptimization(proposal, card), "optimization-button primary"),
+    makeActionButton("Cancel", () => cancelOptimization(proposal.proposal_id, card), "optimization-button subtle")
+  );
+  card.append(heading, description, risk, target, controls);
+  container.prepend(card);
+}
+
+async function approveOptimization(proposal, card) {
+  const actionLabel = proposal.action === "request_close" ? "send a Windows close request" : "lower the process priority";
+  const confirmed = window.confirm(
+    "Approve this action?\n\n" + proposal.process_name + " (PID " + proposal.pid + ")\n" +
+    actionLabel + "\n\n" + proposal.risk + "\n\nVisyst will not force-terminate any process."
+  );
+  if (!confirmed) return;
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/approve", {
+      method: "POST",
+      headers: LOCAL_ACTION_HEADERS,
+      body: JSON.stringify({ proposal_id: proposal.proposal_id }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "The action was not applied.");
+    card.replaceChildren();
+    card.classList.add("completed");
+    const title = document.createElement("strong");
+    title.textContent = result.status === "close_requested" ? "Close request sent" : "Optimization applied";
+    const message = document.createElement("p");
+    message.textContent = result.message || "Action completed.";
+    card.append(title, message);
+    if (result.restorable) {
+      card.appendChild(makeActionButton("Restore previous priority", () => restoreOptimization(result.action_id, card), "optimization-button subtle"));
+    }
+    refreshOptimizationHistory();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The action failed.";
+    renderOptimizationNotice(message, "error");
+  }
+  syncWindowHeight();
+}
+
+async function cancelOptimization(proposalId, card) {
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/cancel", {
+      method: "POST",
+      headers: LOCAL_ACTION_HEADERS,
+      body: JSON.stringify({ proposal_id: proposalId }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not cancel the proposal.");
+    card.replaceChildren();
+    const note = document.createElement("span");
+    note.textContent = "Proposal cancelled.";
+    card.appendChild(note);
+  } catch (error) {
+    renderOptimizationNotice(error instanceof Error ? error.message : "Cancel failed.", "error");
+  }
+}
+
+async function restoreOptimization(actionId, card) {
+  if (!window.confirm("Restore the previous priority for this process?")) return;
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/restore", {
+      method: "POST",
+      headers: LOCAL_ACTION_HEADERS,
+      body: JSON.stringify({ action_id: actionId }),
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || "Could not restore the previous priority.");
+    const note = document.createElement("p");
+    note.textContent = result.message || "Previous priority restored.";
+    card.appendChild(note);
+    refreshOptimizationHistory();
+  } catch (error) {
+    renderOptimizationNotice(error instanceof Error ? error.message : "Restore failed.", "error");
+  }
+}
+
+async function refreshOptimizationHistory() {
+  const container = document.getElementById("optimizationHistory");
+  if (!container) return;
+  try {
+    const response = await fetch(OPTIMIZATION_API_BASE_URL + "/history");
+    if (!response.ok) throw new Error("History unavailable");
+    const payload = await response.json();
+    container.replaceChildren();
+    for (const item of (payload.history || []).slice(0, 5)) {
+      const row = document.createElement("div");
+      row.className = "optimization-history-row";
+      const label = document.createElement("span");
+      label.textContent = item.process_name + " · " + item.action.replaceAll("_", " ") + " · " + item.status;
+      row.appendChild(label);
+      if (item.restorable) {
+        row.appendChild(makeActionButton("Restore", () => restoreOptimization(item.action_id, row), "optimization-button subtle"));
+      }
+      container.appendChild(row);
+    }
+    if (!container.childNodes.length) container.textContent = "No optimization actions have been approved in this session.";
+  } catch (error) {
+    container.textContent = "Action history is unavailable.";
+  }
 }
 
 async function refreshAIStatus() {
@@ -526,3 +977,5 @@ if (aiChatForm) {
 }
 
 refreshAIStatus();
+
+loadOptimizationStatus();

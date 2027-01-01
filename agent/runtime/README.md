@@ -1,6 +1,6 @@
 # Visyst Python runtime
 
-Read-only Windows monitoring agent, local FastAPI/WebSocket API, deterministic Phase 4 intelligence, and the optional Phase 5 Groq assistant.
+Read-only Windows monitoring agent, local FastAPI/WebSocket API, deterministic Phase 4 intelligence, optional Phase 5 Groq assistant, and Phase 6 approval-gated process optimizations.
 
 ## Setup
 
@@ -20,13 +20,20 @@ $env:VISYST_LHM_URL = "http://192.168.0.105:8085/data.json"
 npm start
 ~~~
 
-The local service binds to 127.0.0.1:8765:
+The local service binds to 127.0.0.1:8765. Important endpoints:
 
-- Health: `/health`
-- Latest telemetry: `/api/telemetry`
-- WebSocket: `/ws/telemetry`
-- Groq setup status: `/api/ai/status`
-- Groq chat: `POST /api/ai/chat`
+- `/health`
+- `/api/telemetry`
+- `/ws/telemetry`
+- `/api/ai/status`
+- `POST /api/ai/chat`
+- `/api/optimization/status`
+- `/api/optimization/pending`
+- `/api/optimization/history`
+- `POST /api/optimization/proposals`
+- `POST /api/optimization/approve`
+- `POST /api/optimization/cancel`
+- `POST /api/optimization/restore`
 
 ## Phase 4 — Performance Intelligence
 
@@ -34,14 +41,23 @@ The deterministic engine analyses sustained CPU, RAM, GPU, GPU-memory, thermal a
 
 ## Phase 5 — Groq AI assistant
 
-The assistant runs only when the user submits a question; no AI request is made for each telemetry sample. The Groq API key stays in the Python process and never reaches the renderer.
+The assistant runs only when the user submits a question; no AI request is made for each telemetry sample. The Groq API key stays in the Python process and never reaches the renderer. The AI tools are read-only.
 
 1. Copy `.env.example` to `.env` in the repository root.
 2. Add your Groq key to `GROQ_API_KEY`. Keep `.env` private; it is git-ignored.
 3. Optionally set `VISYST_GROQ_MODEL`; default: `openai/gpt-oss-120b`.
 4. Restart Visyst after setting the key.
 
-The assistant has only three local read-only tools: current metrics, deterministic Phase 4 issues, and sampled CPU/memory process rankings. It cannot execute shell commands, read arbitrary files, terminate processes, control fans, or change power settings. Status/severity remains owned by deterministic Phase 4 rules. AI answers are advisory.
+## Phase 6 — Approval-gated Windows actions
+
+The Process actions section presents sampled processes. Available Windows-only actions:
+
+- **Ask app to close:** sends WM_CLOSE to visible top-level windows belonging to the selected process. The app can display its own save confirmation. Visyst never uses terminate/kill as a fallback.
+- **Lower process priority:** moves only Normal/Above Normal priority to Below Normal. The prior priority can be restored from action history.
+
+Proposals last 120 seconds, are one-time use, and revalidate that PID, process name, owner and process creation time still match. Protected/system/Visyst/LHM processes and processes belonging to other users are rejected. Every mutation endpoint requires the local approval header and the UI also requires a separate approval button and confirmation dialog. Actions are not available on non-Windows systems.
+
+Fan control remains disabled: LibreHardwareMonitor sensor readings do not provide a verified fan-write interface. Action history is session-local for now; persistent before/after evidence belongs to Phase 7.
 
 ## Sensor notes
 

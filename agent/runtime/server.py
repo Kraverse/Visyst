@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Visyst Phase 3 local telemetry API and WebSocket stream.
+"""Visyst local telemetry API, deterministic intelligence and approved actions.
 
-The API is bound to loopback by default. It reuses the Phase 2 read-only
-collector and never exposes hardware-control operations.
+Telemetry is read-only by default. A separate Windows-only process action
+manager requires a time-limited proposal and explicit local approval.
 """
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from typing import Any, List, Literal, Optional
 
 import uvicorn
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
 import collectors
@@ -23,6 +23,7 @@ import lhm_client
 import monitor_agent
 import intelligence
 import ai_assistant
+import optimization
 
 logger = logging.getLogger("visyst.server")
 
@@ -35,6 +36,27 @@ class AIHistoryMessage(BaseModel):
 class AIChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=1200)
     history: List[AIHistoryMessage] = Field(default_factory=list, max_length=12)
+
+
+class OptimizationProposalRequest(BaseModel):
+    pid: int = Field(gt=0)
+    action: Literal["request_close", "lower_priority"]
+
+
+class OptimizationDecisionRequest(BaseModel):
+    proposal_id: str = Field(min_length=16, max_length=128)
+
+
+class OptimizationRestoreRequest(BaseModel):
+    action_id: str = Field(min_length=16, max_length=64)
+
+
+def _require_approval_header(request: Request) -> None:
+    # A custom, non-simple header prevents ordinary cross-origin browser pages
+    # from triggering action endpoints; no CORS allow-list is configured.
+    if request.headers.get("x-visyst-local-action") != optimization.APPROVAL_HEADER_VALUE:
+        raise HTTPException(status_code=403, detail="A local explicit-approval request is required.")
+
 
 
 
@@ -140,6 +162,7 @@ def create_app(
     groq_api_key: Optional[str] = None,
     groq_model: Optional[str] = None,
     ai_min_interval_seconds: float = 5.0,
+    optimization_manager: Optional[optimization.OptimizationManager] = None,
 ) -> FastAPI:
     """Create an isolated app instance, also used by API/WebSocket tests."""
     if interval_seconds <= 0:
@@ -171,6 +194,7 @@ def create_app(
         app.state.ai_assistant = ai_assistant.GroqAssistant(api_key=groq_api_key, model=groq_model)
         app.state.ai_request_lock = asyncio.Lock()
         app.state.ai_last_request_at = float('-inf')
+        app.state.optimization_manager = optimization_manager or optimization.OptimizationManager()
         sampler = asyncio.create_task(_sampling_loop(app, settings))
         app.state.sampler_task = sampler
         try:
@@ -273,6 +297,86 @@ def create_app(
                 logger.exception("Unexpected Groq assistant failure")
                 raise HTTPException(status_code=502, detail="The AI assistant could not complete this request.") from exc
             return {**result, "created_at": latest.get("timestamp")}
+
+
+
+    @app.get("/api/optimization/status")
+    async def optimization_status() -> dict[str, Any]:
+        manager = app.state.optimization_manager
+        return {
+            "supported": bool(manager.supported_actions),
+            "platform": "windows" if manager.is_windows else "unsupported",
+            "approval_required": True,
+            "pending_count": len(manager.list_pending()),
+            "actions": manager.supported_actions,
+        }
+
+    @app.get("/api/optimization/pending")
+    async def optimization_pending() -> dict[str, Any]:
+        return {"proposals": app.state.optimization_manager.list_pending()}
+
+    @app.get("/api/optimization/history")
+    async def optimization_history() -> dict[str, Any]:
+        return {"history": app.state.optimization_manager.list_history()}
+
+    @app.post("/api/optimization/proposals")
+    async def optimization_propose(
+        request: OptimizationProposalRequest,
+        http_request: Request,
+    ) -> dict[str, Any]:
+        _require_approval_header(http_request)
+        latest = app.state.latest_tick
+        if latest is None:
+            raise HTTPException(status_code=503, detail="Live process telemetry is not available yet.")
+        try:
+            proposal = await asyncio.to_thread(
+                app.state.optimization_manager.create_proposal,
+                pid=request.pid,
+                action=request.action,
+                sampled_processes=latest.get("top_processes", []),
+            )
+        except optimization.OptimizationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+        return proposal
+
+    @app.post("/api/optimization/approve")
+    async def optimization_approve(
+        request: OptimizationDecisionRequest,
+        http_request: Request,
+    ) -> dict[str, Any]:
+        _require_approval_header(http_request)
+        try:
+            return await asyncio.to_thread(
+                app.state.optimization_manager.approve,
+                request.proposal_id,
+            )
+        except optimization.OptimizationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    @app.post("/api/optimization/cancel")
+    async def optimization_cancel(
+        request: OptimizationDecisionRequest,
+        http_request: Request,
+    ) -> dict[str, Any]:
+        _require_approval_header(http_request)
+        try:
+            return app.state.optimization_manager.cancel(request.proposal_id)
+        except optimization.OptimizationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+
+    @app.post("/api/optimization/restore")
+    async def optimization_restore(
+        request: OptimizationRestoreRequest,
+        http_request: Request,
+    ) -> dict[str, Any]:
+        _require_approval_header(http_request)
+        try:
+            return await asyncio.to_thread(
+                app.state.optimization_manager.restore_priority,
+                request.action_id,
+            )
+        except optimization.OptimizationError as exc:
+            raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
     return app
 
