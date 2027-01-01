@@ -402,3 +402,118 @@ renderMetrics(null);
 setConnectionStatus(false);
 connectTelemetry();
 renderInsights(null);
+
+
+// ---------------------------------------------------------------------
+// Phase 5 — on-demand Groq assistant (server-side key; read-only tools)
+// ---------------------------------------------------------------------
+const AI_API_BASE_URL = "http://127.0.0.1:8765";
+const aiChatToggle = document.getElementById("aiChatToggle");
+const aiChatBody = document.getElementById("aiChatBody");
+const aiChatStatus = document.getElementById("aiServiceStatus");
+const aiChatForm = document.getElementById("aiChatForm");
+const aiChatInput = document.getElementById("aiChatInput");
+const aiChatSend = document.getElementById("aiChatSend");
+const aiChatMessages = document.getElementById("aiChatMessages");
+let aiConversation = [];
+let aiConfigured = false;
+let aiRequestPending = false;
+
+function appendAIMessage(role, content, meta) {
+  if (!aiChatMessages) return;
+  const item = document.createElement("div");
+  item.className = "ai-message ai-message-" + role;
+  const label = document.createElement("span");
+  label.className = "ai-message-label";
+  label.textContent = role === "user" ? "You" : "Visyst AI";
+  const body = document.createElement("p");
+  body.className = "ai-message-content";
+  body.textContent = String(content || "");
+  item.append(label, body);
+  if (meta) {
+    const note = document.createElement("span");
+    note.className = "ai-message-meta";
+    note.textContent = String(meta);
+    item.appendChild(note);
+  }
+  aiChatMessages.appendChild(item);
+  aiChatMessages.scrollTop = aiChatMessages.scrollHeight;
+}
+
+async function refreshAIStatus() {
+  if (!aiChatStatus) return;
+  try {
+    const response = await fetch(AI_API_BASE_URL + "/api/ai/status");
+    if (!response.ok) throw new Error("AI status endpoint is unavailable");
+    const status = await response.json();
+    aiConfigured = status.configured === true;
+    aiChatStatus.textContent = aiConfigured
+      ? "Groq ready · " + String(status.model || "configured")
+      : "Add GROQ_API_KEY to enable";
+    if (aiChatInput) {
+      aiChatInput.disabled = !aiConfigured;
+      aiChatInput.placeholder = aiConfigured ? "Ask about your PC…" : "Configure GROQ_API_KEY first";
+    }
+    if (aiChatSend) aiChatSend.disabled = !aiConfigured;
+  } catch (error) {
+    aiConfigured = false;
+    aiChatStatus.textContent = "AI service unavailable · restart Visyst";
+    if (aiChatInput) aiChatInput.disabled = true;
+    if (aiChatSend) aiChatSend.disabled = true;
+  }
+}
+
+if (aiChatToggle && aiChatBody) {
+  aiChatToggle.addEventListener("click", () => {
+    const opening = aiChatBody.hidden;
+    aiChatBody.hidden = !opening;
+    aiChatToggle.setAttribute("aria-expanded", String(opening));
+    if (opening && aiChatInput && aiConfigured) aiChatInput.focus();
+    syncWindowHeight();
+  });
+}
+
+if (aiChatForm) {
+  aiChatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const question = aiChatInput ? aiChatInput.value.trim() : "";
+    if (!question || aiRequestPending || !aiConfigured) return;
+
+    const priorHistory = aiConversation.slice(-8);
+    aiConversation.push({ role: "user", content: question });
+    appendAIMessage("user", question);
+    if (aiChatInput) aiChatInput.value = "";
+    aiRequestPending = true;
+    if (aiChatSend) aiChatSend.disabled = true;
+    if (aiChatStatus) aiChatStatus.textContent = "Thinking…";
+
+    try {
+      const response = await fetch(AI_API_BASE_URL + "/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: question, history: priorHistory }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.detail || "The AI request failed.");
+      const answer = String(payload.answer || "Visyst received an empty answer.");
+      const tools = Array.isArray(payload.tools_used) ? payload.tools_used : [];
+      const meta = "Groq · " + String(payload.model || "model") +
+        (tools.length ? " · read " + tools.join(", ") : "");
+      appendAIMessage("assistant", answer, meta);
+      aiConversation.push({ role: "assistant", content: answer });
+      aiConversation = aiConversation.slice(-12);
+      if (aiChatStatus) aiChatStatus.textContent = "Groq ready · on-demand";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "The AI request failed.";
+      appendAIMessage("assistant", message);
+      if (aiChatStatus) aiChatStatus.textContent = "Request unavailable";
+    } finally {
+      aiRequestPending = false;
+      if (aiChatSend) aiChatSend.disabled = !aiConfigured;
+      if (aiChatInput && aiConfigured) aiChatInput.focus();
+      syncWindowHeight();
+    }
+  });
+}
+
+refreshAIStatus();
