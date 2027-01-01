@@ -11,7 +11,7 @@ import server  # noqa: E402
 
 
 def _fake_tick(*, prev_net_sample, lhm_url, use_lhm, top_n,
-               prev_disk_sample=None, latency_result=None):
+               prev_disk_sample=None, latency_result=None, top_processes_snapshot=None):
     sequence = int(time.monotonic() * 1000) % 100000
     tick = {
         "timestamp": "2026-12-31T00:00:00+00:00",
@@ -25,6 +25,7 @@ def _fake_tick(*, prev_net_sample, lhm_url, use_lhm, top_n,
                 "host": None, "port": None, "method": None, "latency_ms": None
             },
         },
+        "top_processes": top_processes_snapshot if top_processes_snapshot is not None else [],
         "sources": {"lhm_available": use_lhm, "lhm_gpu_count": 1 if use_lhm else 0},
         "sequence": sequence,
     }

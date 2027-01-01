@@ -71,16 +71,27 @@ class ServerSettings:
     latency_host: str = "1.1.1.1"
     latency_port: int = 443
     ai_min_interval_seconds: float = 5.0
+    process_interval_seconds: float = 10.0
 
 
 def _warm_up_collectors() -> None:
-    """Prime psutil's interval-based CPU counters before the first tick."""
+    """Prime only the cheap system CPU counter; process scans run on a slower cadence."""
     collectors.psutil.cpu_percent(interval=None)
-    for process in collectors.psutil.process_iter():
-        try:
-            process.cpu_percent(interval=None)
-        except Exception:  # noqa: BLE001 - process may exit during warm-up
-            continue
+
+
+def _verification_metrics(tick: Dict[str, Any]) -> Dict[str, Any]:
+    cpu = tick.get("cpu") if isinstance(tick.get("cpu"), dict) else {}
+    ram = tick.get("ram") if isinstance(tick.get("ram"), dict) else {}
+    temps = tick.get("temperatures_c") if isinstance(tick.get("temperatures_c"), dict) else {}
+    gpu_rows = tick.get("gpu") if isinstance(tick.get("gpu"), list) else []
+    gpu = gpu_rows[0] if gpu_rows and isinstance(gpu_rows[0], dict) else {}
+    return {
+        "timestamp": tick.get("timestamp"),
+        "cpu_pct": cpu.get("total_usage_pct"),
+        "ram_used_pct": ram.get("used_pct"),
+        "cpu_temp_c": temps.get("cpu_package", cpu.get("temperature_c")),
+        "gpu_usage_pct": gpu.get("gpu_utilization_pct"),
+    }
 
 
 async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
@@ -88,6 +99,8 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
     previous_disk: Optional[dict[str, Any]] = None
     latency_result: Optional[dict[str, Any]] = None
     last_latency_probe_at = float("-inf")
+    cached_processes: Optional[List[Dict[str, Any]]] = None
+    last_process_scan_at = float("-inf")
 
     try:
         await asyncio.to_thread(_warm_up_collectors)
@@ -116,6 +129,10 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
                 }
                 last_latency_probe_at = time.monotonic()
 
+            scan_processes = (
+                cached_processes is None
+                or now - last_process_scan_at >= settings.process_interval_seconds
+            )
             tick, previous_network, previous_disk = await asyncio.to_thread(
                 monitor_agent.build_tick,
                 prev_net_sample=previous_network,
@@ -124,8 +141,13 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
                 top_n=settings.top_n,
                 prev_disk_sample=previous_disk,
                 latency_result=latency_result,
+                top_processes_snapshot=None if scan_processes else cached_processes,
             )
+            if scan_processes:
+                cached_processes = tick.get("top_processes", [])
+                last_process_scan_at = time.monotonic()
             tick["intelligence"] = app.state.intelligence_engine.analyze(tick)
+            app.state.optimization_manager.record_verification_sample(_verification_metrics(tick))
             app.state.latest_tick = tick
 
             # Keep only the newest tick for slow clients; stale telemetry is
@@ -162,6 +184,7 @@ def create_app(
     groq_api_key: Optional[str] = None,
     groq_model: Optional[str] = None,
     ai_min_interval_seconds: float = 5.0,
+    process_interval_seconds: float = 10.0,
     optimization_manager: Optional[optimization.OptimizationManager] = None,
 ) -> FastAPI:
     """Create an isolated app instance, also used by API/WebSocket tests."""
@@ -173,6 +196,8 @@ def create_app(
         raise ValueError("latency_interval_seconds must be greater than zero")
     if ai_min_interval_seconds < 0:
         raise ValueError("ai_min_interval_seconds cannot be negative")
+    if process_interval_seconds <= 0:
+        raise ValueError("process_interval_seconds must be greater than zero")
 
     settings = ServerSettings(
         lhm_url=lhm_url,
@@ -184,6 +209,7 @@ def create_app(
         latency_host=latency_host,
         latency_port=latency_port,
         ai_min_interval_seconds=ai_min_interval_seconds,
+        process_interval_seconds=process_interval_seconds,
     )
 
     @asynccontextmanager
@@ -309,6 +335,8 @@ def create_app(
             "approval_required": True,
             "pending_count": len(manager.list_pending()),
             "actions": manager.supported_actions,
+            "history_persistent": True,
+            "verification_delay_seconds": optimization.VERIFICATION_DELAY_SECONDS,
         }
 
     @app.get("/api/optimization/pending")
@@ -334,6 +362,7 @@ def create_app(
                 pid=request.pid,
                 action=request.action,
                 sampled_processes=latest.get("top_processes", []),
+                baseline_metrics=_verification_metrics(latest),
             )
         except optimization.OptimizationError as exc:
             raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
@@ -395,6 +424,7 @@ def main() -> int:
     )
     parser.add_argument("--no-lhm", action="store_true", help="Do not query LibreHardwareMonitor")
     parser.add_argument("--top-n", type=int, default=8, help="Number of top processes to report")
+    parser.add_argument("--process-interval", type=float, default=10.0, help="Seconds between full process scans")
     parser.add_argument("--no-latency-probe", action="store_true", help="Disable TCP connection latency probe")
     parser.add_argument("--latency-interval", type=float, default=10.0, help="Seconds between TCP latency probes")
     parser.add_argument("--latency-host", default="1.1.1.1", help="Host for TCP latency probe")
@@ -403,8 +433,8 @@ def main() -> int:
 
     if args.port < 1 or args.port > 65535:
         parser.error("--port must be between 1 and 65535")
-    if args.interval <= 0 or args.top_n <= 0 or args.latency_interval <= 0:
-        parser.error("--interval, --top-n and --latency-interval must be greater than zero")
+    if args.interval <= 0 or args.top_n <= 0 or args.latency_interval <= 0 or args.process_interval <= 0:
+        parser.error("--interval, --top-n, --latency-interval and --process-interval must be greater than zero")
 
     logging.basicConfig(
         level=logging.INFO,
@@ -419,6 +449,7 @@ def main() -> int:
         latency_interval_seconds=args.latency_interval,
         latency_host=args.latency_host,
         latency_port=args.latency_port,
+        process_interval_seconds=args.process_interval,
     )
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0

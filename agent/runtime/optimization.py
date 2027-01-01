@@ -12,9 +12,12 @@ local approval request. No AI tool can call approve().
 from __future__ import annotations
 
 import getpass
+import json
+import math
 import os
 import platform
 import secrets
+import sqlite3
 import threading
 import time
 import uuid
@@ -27,6 +30,7 @@ ABOVE_NORMAL_PRIORITY_CLASS = 0x00008000
 BELOW_NORMAL_PRIORITY_CLASS = 0x00004000
 
 PROPOSAL_TTL_SECONDS = 120
+VERIFICATION_DELAY_SECONDS = 15.0
 MAX_HISTORY = 50
 APPROVAL_HEADER_VALUE = "explicit-user-approval"
 PROTECTED_PROCESS_NAMES = {
@@ -90,7 +94,7 @@ def _request_windows_close(pid: int) -> int:
 
 
 class OptimizationManager:
-    """In-memory, one-time approval manager for narrowly scoped process actions."""
+    """One-time approval manager with durable local history and post-action evidence."""
 
     def __init__(
         self,
@@ -101,6 +105,7 @@ class OptimizationManager:
         current_pid: Optional[int] = None,
         current_user: Optional[str] = None,
         clock: Callable[[], float] = time.time,
+        history_db_path: Optional[str] = None,
     ) -> None:
         self.is_windows = (platform.system() == "Windows") if is_windows is None else is_windows
         self.process_factory = process_factory or psutil.Process
@@ -111,6 +116,24 @@ class OptimizationManager:
         self.pending: Dict[str, Dict[str, Any]] = {}
         self.history: List[Dict[str, Any]] = []
         self._lock = threading.RLock()
+        self.history_db_path = history_db_path or self._default_history_db_path()
+        if self.history_db_path != ":memory:":
+            os.makedirs(os.path.dirname(os.path.abspath(self.history_db_path)), exist_ok=True)
+        self._history_db = sqlite3.connect(self.history_db_path, check_same_thread=False)
+        self._history_db.execute(
+            "CREATE TABLE IF NOT EXISTS action_history ("
+            "action_id TEXT PRIMARY KEY, created_at REAL NOT NULL, record_json TEXT NOT NULL)"
+        )
+        self._history_db.commit()
+        stored = self._history_db.execute(
+            "SELECT record_json FROM action_history ORDER BY created_at DESC LIMIT ?", (MAX_HISTORY,)
+        ).fetchall()
+        self.history = [json.loads(row[0]) for row in reversed(stored)]
+
+    @staticmethod
+    def _default_history_db_path() -> str:
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        return os.path.join(base, "Visyst", "action_history.sqlite3")
 
     @property
     def supported_actions(self) -> List[Dict[str, str]]:
@@ -168,9 +191,15 @@ class OptimizationManager:
             raise OptimizationError("Visyst can only change processes owned by your current Windows user.", 403)
         return process, name, created, username
 
-    def create_proposal(self, *, pid: int, action: str, sampled_processes: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def create_proposal(
+        self, *, pid: int, action: str, sampled_processes: List[Dict[str, Any]],
+        baseline_metrics: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
         with self._lock:
-            return self._create_proposal_unlocked(pid=pid, action=action, sampled_processes=sampled_processes)
+            return self._create_proposal_unlocked(
+                pid=pid, action=action, sampled_processes=sampled_processes,
+                baseline_metrics=baseline_metrics,
+            )
 
     def _create_proposal_unlocked(
         self,
@@ -178,6 +207,7 @@ class OptimizationManager:
         pid: int,
         action: str,
         sampled_processes: List[Dict[str, Any]],
+        baseline_metrics: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         if action not in {"request_close", "lower_priority"}:
             raise OptimizationError("That optimization action is not supported.")
@@ -205,6 +235,7 @@ class OptimizationManager:
             "process_create_time": created,
             "process_username": username,
             "previous_priority": previous_priority,
+            "baseline_metrics": self._sanitize_metrics(baseline_metrics or {}),
             "status": "pending_approval",
             "title": "Ask " + name + " to close" if action == "request_close" else "Lower " + name + " priority",
             "description": (
@@ -289,6 +320,11 @@ class OptimizationManager:
             "restorable": False,
             "process_create_time": proposal["process_create_time"],
             "previous_priority": proposal["previous_priority"],
+            "baseline_metrics": proposal.get("baseline_metrics") or None,
+            "after_metrics": None,
+            "metric_changes": None,
+            "verification_status": "not_run",
+            "verification_note": None,
         }
         try:
             if proposal["action"] == "lower_priority":
@@ -301,6 +337,8 @@ class OptimizationManager:
                     "message": "Priority changed to Below Normal. You can restore the previous priority from action history.",
                     "restorable": True,
                     "new_priority": actual,
+                    "verification_status": "pending",
+                    "verification_due_at": self.clock() + VERIFICATION_DELAY_SECONDS,
                 })
             elif proposal["action"] == "request_close":
                 posted = int(self.close_request(int(proposal["pid"])))
@@ -310,6 +348,8 @@ class OptimizationManager:
                     "status": "close_requested",
                     "message": "Windows close request sent. Handle any save prompt in the app. Visyst will not force-close it.",
                     "restorable": False,
+                    "verification_status": "pending",
+                    "verification_due_at": self.clock() + VERIFICATION_DELAY_SECONDS,
                 })
             else:
                 raise OptimizationError("Unsupported action.", 400)
@@ -358,19 +398,81 @@ class OptimizationManager:
             record["restored_at"] = self.clock()
             record["restorable"] = False
             record["message"] = "Previous process priority restored."
+            self._persist_history_record(record)
             return self._public_record(record)
         except (psutil.AccessDenied, psutil.NoSuchProcess) as exc:
             raise OptimizationError("Windows denied priority restoration or the process has exited.", 409) from exc
 
+    @staticmethod
+    def _sanitize_metrics(metrics: Dict[str, Any]) -> Dict[str, Any]:
+        allowed = ("cpu_pct", "ram_used_pct", "cpu_temp_c", "gpu_usage_pct")
+        clean: Dict[str, Any] = {}
+        for key in allowed:
+            value = metrics.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value)):
+                clean[key] = round(float(value), 2)
+        timestamp = metrics.get("timestamp")
+        if isinstance(timestamp, str):
+            clean["timestamp"] = timestamp[:64]
+        return clean
+
     def _append_history(self, record: Dict[str, Any]) -> None:
         self.history.append(record)
         self.history[:] = self.history[-MAX_HISTORY:]
+        self._history_db.execute(
+            "INSERT OR REPLACE INTO action_history(action_id, created_at, record_json) VALUES (?, ?, ?)",
+            (record["action_id"], float(record["created_at"]), json.dumps(record, allow_nan=False)),
+        )
+        self._history_db.execute(
+            "DELETE FROM action_history WHERE action_id NOT IN "
+            "(SELECT action_id FROM action_history ORDER BY created_at DESC LIMIT ?)", (MAX_HISTORY,)
+        )
+        self._history_db.commit()
+
+    def _persist_history_record(self, record: Dict[str, Any]) -> None:
+        self._history_db.execute(
+            "UPDATE action_history SET record_json=? WHERE action_id=?",
+            (json.dumps(record, allow_nan=False), record["action_id"]),
+        )
+        self._history_db.commit()
+
+    def record_verification_sample(self, metrics: Dict[str, Any]) -> int:
+        """Attach the first fresh telemetry sample after the verification delay."""
+        with self._lock:
+            now = self.clock()
+            clean = self._sanitize_metrics(metrics)
+            completed = 0
+            for record in self.history:
+                if record.get("verification_status") != "pending" or now < float(record.get("verification_due_at", float("inf"))):
+                    continue
+                baseline = record.get("baseline_metrics") or {}
+                changes = {}
+                for key in ("cpu_pct", "ram_used_pct", "cpu_temp_c", "gpu_usage_pct"):
+                    before = baseline.get(key)
+                    after = clean.get(key)
+                    if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+                        changes[key] = round(float(after) - float(before), 2)
+                record["after_metrics"] = clean or None
+                record["metric_changes"] = changes or None
+                record["verification_status"] = "complete" if clean and baseline else "unavailable"
+                record["verification_note"] = (
+                    "Observed before/after telemetry only; concurrent workload changes mean this is not proof "
+                    "that the action caused the differences."
+                    if record["verification_status"] == "complete"
+                    else "A comparable before/after telemetry snapshot was not available."
+                )
+                record.pop("verification_due_at", None)
+                self._persist_history_record(record)
+                completed += 1
+            return completed
 
     @staticmethod
     def _public_record(record: Dict[str, Any]) -> Dict[str, Any]:
         return {key: record.get(key) for key in (
             "action_id", "action", "pid", "process_name", "created_at",
             "status", "message", "restorable", "restored_at",
+            "verification_status", "verification_note", "baseline_metrics",
+            "after_metrics", "metric_changes",
         )}
 
     def list_history(self) -> List[Dict[str, Any]]:

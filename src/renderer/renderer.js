@@ -117,6 +117,7 @@ function renderTelemetry(tick) {
   setConnectionStatus(true, tick.sources?.lhm_available);
   renderInsights(tick.intelligence);
   renderProcessActions(tick.top_processes);
+  renderRuntimeOverhead(tick.runtime_overhead);
 }
 
 // ---------------------------------------------------------------------
@@ -145,6 +146,17 @@ function formatIssueEvidence(evidence) {
   if (evidence.mountpoint) parts.push(String(evidence.mountpoint));
   if (evidence.gpu_name && !parts.includes(String(evidence.gpu_name))) parts.push(String(evidence.gpu_name));
   return parts.join(" · ") || "Sensor evidence recorded";
+}
+
+function renderRuntimeOverhead(overhead) {
+  const node = document.getElementById("runtimeOverheadSummary");
+  if (!node) return;
+  const cpu = overhead && overhead.cpu_pct_single_core;
+  const memory = overhead && overhead.memory_mb;
+  node.textContent = "Visyst runtime overhead — CPU " +
+    (isValidMetric(cpu) ? Number(cpu).toFixed(1) + "% of one core" : "—") +
+    " · RAM " + (isValidMetric(memory) ? Number(memory).toFixed(1) + " MB" : "—");
+  node.title = "Live measurement of this Python monitoring service. CPU is expressed as a one-logical-core equivalent.";
 }
 
 function renderProcessSummary(processAnalysis) {
@@ -895,14 +907,23 @@ async function refreshOptimizationHistory() {
       const row = document.createElement("div");
       row.className = "optimization-history-row";
       const label = document.createElement("span");
-      label.textContent = item.process_name + " · " + item.action.replaceAll("_", " ") + " · " + item.status;
+      let verification = " · verification " + (item.verification_status || "not available");
+      const changes = item.metric_changes || {};
+      if (Object.keys(changes).length) {
+        const bits = [];
+        if (isValidMetric(changes.cpu_pct)) bits.push("CPU " + (changes.cpu_pct > 0 ? "+" : "") + changes.cpu_pct.toFixed(1) + "pp");
+        if (isValidMetric(changes.ram_used_pct)) bits.push("RAM " + (changes.ram_used_pct > 0 ? "+" : "") + changes.ram_used_pct.toFixed(1) + "pp");
+        if (bits.length) verification += " (" + bits.join(", ") + ")";
+      }
+      label.textContent = item.process_name + " · " + item.action.replaceAll("_", " ") + " · " + item.status + verification;
+      if (item.verification_note) row.title = item.verification_note;
       row.appendChild(label);
       if (item.restorable) {
         row.appendChild(makeActionButton("Restore", () => restoreOptimization(item.action_id, row), "optimization-button subtle"));
       }
       container.appendChild(row);
     }
-    if (!container.childNodes.length) container.textContent = "No optimization actions have been approved in this session.";
+    if (!container.childNodes.length) container.textContent = "No optimization actions have been recorded yet. History is stored locally on this PC.";
   } catch (error) {
     container.textContent = "Action history is unavailable.";
   }

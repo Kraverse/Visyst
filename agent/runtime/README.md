@@ -57,7 +57,7 @@ The Process actions section presents sampled processes. Available Windows-only a
 
 Proposals last 120 seconds, are one-time use, and revalidate that PID, process name, owner and process creation time still match. Protected/system/Visyst/LHM processes and processes belonging to other users are rejected. Every mutation endpoint requires the local approval header and the UI also requires a separate approval button and confirmation dialog. Actions are not available on non-Windows systems.
 
-Fan control remains disabled: LibreHardwareMonitor sensor readings do not provide a verified fan-write interface. Action history is session-local for now; persistent before/after evidence belongs to Phase 7.
+Fan control remains disabled: LibreHardwareMonitor sensor readings do not provide a verified fan-write interface. Action history is persisted locally in SQLite under `%LOCALAPPDATA%\\Visyst\\action_history.sqlite3` on Windows. After a successful action, Visyst stores a fresh telemetry comparison 15 seconds later. The comparison is observational, not proof of causation. Full process scans refresh every 10 seconds by default; core telemetry continues at the normal sampling cadence. The runtime overhead field reports the Python service CPU (one-core equivalent) and resident memory.
 
 ## Sensor notes
 

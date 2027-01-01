@@ -19,6 +19,7 @@ import gpu_nvml
 import lhm_client
 
 logger = logging.getLogger("visyst.collectors")
+_RUNTIME_PROCESS = psutil.Process()
 _NUMBER_RE = re.compile(r"[-+]?(?:\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)")
 _THOUSANDS_RE = re.compile(r"^[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$")
 _GPU_TOKENS = ("gpu", "graphics", "radeon", "geforce", "nvidia", "intel arc", "iris", "uhd graphics")
@@ -525,6 +526,22 @@ def get_battery_info(warnings: List[str]) -> Optional[Dict[str, Any]]:
         "health_pct": None,
         "health_note": "Battery health is not exposed by psutil; no estimate is provided.",
     }
+
+
+# Runtime overhead ----------------------------------------------------------
+
+def get_runtime_overhead(warnings: List[str]) -> Dict[str, Optional[float]]:
+    """Measure this Python service's CPU (one-core equivalent) and resident RAM."""
+    try:
+        cpu_pct = _RUNTIME_PROCESS.cpu_percent(interval=None)
+        memory_mb = _RUNTIME_PROCESS.memory_info().rss / (1024 ** 2)
+        return {
+            "cpu_pct_single_core": round(max(0.0, float(cpu_pct)), 2),
+            "memory_mb": round(max(0.0, float(memory_mb)), 2),
+        }
+    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess) as exc:
+        warnings.append(f"Runtime overhead sampling unavailable: {exc}")
+        return {"cpu_pct_single_core": None, "memory_mb": None}
 
 
 # Processes -----------------------------------------------------------------

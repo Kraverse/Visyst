@@ -8,7 +8,7 @@ import logging
 import sys
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import collectors
 import gpu_nvml
@@ -24,6 +24,7 @@ def build_tick(
     top_n: int,
     prev_disk_sample: Optional[Dict[str, Any]] = None,
     latency_result: Optional[Dict[str, Any]] = None,
+    top_processes_snapshot: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], Optional[Dict[str, Any]]]:
     warnings: list[str] = []
     lhm_sensors = None
@@ -60,7 +61,11 @@ def build_tick(
         },
         "power": collectors.get_power_info(warnings, lhm_sensors, gpus),
         "battery": collectors.get_battery_info(warnings),
-        "top_processes": collectors.get_top_processes(warnings, top_n=top_n),
+        "top_processes": (
+            collectors.get_top_processes(warnings, top_n=top_n)
+            if top_processes_snapshot is None else top_processes_snapshot
+        ),
+        "runtime_overhead": collectors.get_runtime_overhead(warnings),
         "sources": {
             "nvml_available": gpu_nvml.nvml_status()["available"],
             "lhm_available": lhm_sensors is not None,
@@ -95,11 +100,6 @@ def main() -> int:
         stream=sys.stderr,
     )
     collectors.psutil.cpu_percent(interval=None)
-    for process in collectors.psutil.process_iter():
-        try:
-            process.cpu_percent(interval=None)
-        except Exception:  # noqa: BLE001
-            pass
     time.sleep(0.1)
 
     out_file = open(args.output, "a", encoding="utf-8") if args.output else None
