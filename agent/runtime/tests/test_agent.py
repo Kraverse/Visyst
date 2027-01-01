@@ -51,9 +51,13 @@ def test_build_tick_runs_without_lhm_and_without_nvidia_gpu():
 
 
 def test_build_tick_second_call_computes_throughput():
+    import time
+
     tick1, sample1, disk_sample1 = monitor_agent.build_tick(
         prev_net_sample=None, lhm_url="http://x", use_lhm=False, top_n=3
     )
+    # The two samples must have distinct monotonic timestamps on Windows too.
+    time.sleep(0.02)
     tick2, sample2, disk_sample2 = monitor_agent.build_tick(
         prev_net_sample=sample1, lhm_url="http://x", use_lhm=False, top_n=3,
         prev_disk_sample=disk_sample1,
