@@ -80,28 +80,21 @@
     </div>
 
     <div class="panel-inner" id="panelAI">
-      <!--
-        Phase 4 UI preparation: this entire panel is driven by
-        renderInsights(issues) in renderer.js. Right now it's called once
-        with MOCK_INSIGHTS_ISSUES (clearly labeled below as preview data).
-        There is no detection logic here yet — a future Phase 4 backend
-        can call the same renderInsights() with real computed issues
-        without any markup changes.
-      -->
       <div class="issues-head" id="insightsHead">
         <div class="overview-left">
           <span class="status-dot" id="statusDot"></span>
           <span class="status-text" id="statusText"></span>
           <span class="issues-count" id="issuesCount"></span>
         </div>
-        <span class="issues-meta">Preview — mock data</span>
+        <span class="issues-meta" id="insightsMeta">Waiting for live telemetry</span>
       </div>
 
       <div class="issue-list" id="issueList"></div>
+      <div class="process-summary" id="processSummary">Waiting for process samples</div>
 
       <div class="insights-empty" id="insightsEmpty">
         <span class="empty-icon">✓</span>
-        <span class="empty-text">Your system is running normally. No performance issues detected.</span>
+        <span class="empty-text">No sustained performance issues detected from the available telemetry.</span>
       </div>
 
       <div class="action-row" id="recommendationRow">
