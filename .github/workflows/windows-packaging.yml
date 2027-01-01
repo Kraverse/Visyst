@@ -12,6 +12,8 @@ on:
       - "README.md"
       - ".github/workflows/windows-packaging.yml"
   push:
+    branches:
+      - "main"
     tags:
       - "v*"
 
