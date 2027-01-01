@@ -60,6 +60,7 @@ def test_ram_pressure_evidence_includes_available_memory():
     tick = base_tick()
     tick["ram"]["used_pct"] = 94
     tick["ram"]["available_mb"] = 240
+    engine.analyze(tick, now=0)
     result = engine.analyze(tick, now=9)
     issue = result["issues"][0]
     assert issue["category"] == "Memory"
@@ -78,6 +79,7 @@ def test_shared_gpu_memory_is_identified_without_fabricating_vram():
         "gpu_memory_total_mb": 3966,
         "vram_total_mb": None,
     }]
+    engine.analyze(tick, now=0)
     result = engine.analyze(tick, now=11)
     issue = next(i for i in result["issues"] if i["category"] == "GPU memory")
     assert issue["severity"] == "warning"
