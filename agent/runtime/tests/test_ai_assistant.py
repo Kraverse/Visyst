@@ -135,7 +135,7 @@ def test_live_telemetry_is_included_even_when_model_skips_tool_calls():
     assert '"name":"chrome.exe"' in snapshot_text
     assert '"name":"MemCompression"' in snapshot_text
     assert '"pid"' not in snapshot_text
-    assert captured[0]["max_completion_tokens"] == 950
+    assert captured[0]["max_completion_tokens"] == 700
 
 
 def test_live_snapshot_handles_non_finite_sensor_values():
@@ -154,7 +154,8 @@ def test_assistant_must_use_supplied_live_metrics_for_performance_questions():
 
     assert "included with EVERY user" in SYSTEM_PROMPT
     assert "Never tell the" in SYSTEM_PROMPT
-    assert "3–5 prioritized, low-risk steps" in SYSTEM_PROMPT
+    assert "exactly three" in SYSTEM_PROMPT
+    assert "at most 220 words" in SYSTEM_PROMPT
     assert "Do not tell users to kill MemCompression" in SYSTEM_PROMPT
 
 
