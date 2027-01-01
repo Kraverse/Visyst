@@ -135,3 +135,19 @@ def test_server_process_scan_uses_configured_slower_cadence(monkeypatch):
     assert seen[0] is None
     assert any(item == [{"pid": 88, "name": "sampled.exe"}] for item in seen[1:])
     assert sum(item is None for item in seen) >= 2
+
+
+
+def test_cooling_ui_does_not_advertise_inert_fan_controls():
+    from pathlib import Path
+
+    project_root = Path(__file__).resolve().parents[3]
+    markup = (project_root / "src" / "renderer" / "index.html").read_text(encoding="utf-8")
+    renderer = (project_root / "src" / "renderer" / "renderer.js").read_text(encoding="utf-8")
+
+    assert 'id="tabFan">Cooling' in markup
+    assert "Manual fan override" in markup
+    assert 'id="coolingCpuTemp"' in markup
+    assert "zone-slider" not in markup
+    assert 'id="modeManual"' not in markup
+    assert "renderCoolingStatus(tick)" in renderer
