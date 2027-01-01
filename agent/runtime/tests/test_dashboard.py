@@ -40,8 +40,9 @@ def test_groq_chat_panel_is_on_demand_and_uses_local_api_only():
     assert 'id="aiChatForm"' in HTML
     assert 'id="aiChatInput"' in HTML
     assert 'id="aiChatSend"' in HTML
-    assert 'http://127.0.0.1:8765/api/ai/status' in RENDERER
-    assert 'http://127.0.0.1:8765/api/ai/chat' in RENDERER
+    assert 'const AI_API_BASE_URL = "http://127.0.0.1:8765"' in RENDERER
+    assert 'AI_API_BASE_URL + "/api/ai/status"' in RENDERER
+    assert 'AI_API_BASE_URL + "/api/ai/chat"' in RENDERER
     assert "refreshAIStatus();" in RENDERER
     assert "appendAIMessage" in RENDERER
 
