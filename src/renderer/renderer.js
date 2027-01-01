@@ -162,7 +162,9 @@ function renderProcessSummary(processAnalysis) {
   const memoryText = memory
     ? String(memory.name) + " (" + (isValidMetric(memory.memory_mb) ? Number(memory.memory_mb).toFixed(0) + " MB" : "memory n/a") + ")"
     : "—";
-  node.textContent = "Top sampled processes — CPU: " + cpuText + " · Memory: " + memoryText;
+  const notable = Array.isArray(processAnalysis.notable_during_pressure) ? processAnalysis.notable_during_pressure : [];
+  const contextText = notable.length ? " · observed during pressure: " + notable.slice(0, 2).map(function (item) { return item.name; }).join(", ") : "";
+  node.textContent = "Top sampled processes — CPU: " + cpuText + " · Memory: " + memoryText + contextText;
   node.title = processAnalysis.ranking_scope || "Process rankings are based on the collector's sampled process set.";
 }
 

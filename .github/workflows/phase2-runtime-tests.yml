@@ -25,7 +25,12 @@ jobs:
       - name: Compile runtime and tests
         run: |
           python -m py_compile agent/runtime/collectors.py agent/runtime/lhm_client.py agent/runtime/gpu_nvml.py agent/runtime/hardware_diagnostic.py agent/runtime/monitor_agent.py agent/runtime/server.py agent/runtime/intelligence.py
-          python -m py_compile agent/runtime/tests/test_agent.py agent/runtime/tests/test_collectors.py agent/runtime/tests/test_lhm_gpu_mapping.py agent/runtime/tests/test_collectors_regressions.py agent/runtime/tests/test_server.py agent/runtime/tests/test_gpu_nvml.py agent/runtime/tests/test_intelligence.py
+          python -m py_compile agent/runtime/tests/test_agent.py agent/runtime/tests/test_collectors.py agent/runtime/tests/test_lhm_gpu_mapping.py agent/runtime/tests/test_collectors_regressions.py agent/runtime/tests/test_server.py agent/runtime/tests/test_gpu_nvml.py agent/runtime/tests/test_intelligence.py agent/runtime/tests/test_dashboard.py
+      - name: Validate Electron JavaScript syntax
+        run: |
+          node --check src/renderer/renderer.js
+          node --check src/main/main.js
+          node --check src/preload/preload.js
       - name: Run runtime tests
         working-directory: agent/runtime
         run: python -m pytest -q tests
