@@ -130,3 +130,29 @@ def test_create_app_rejects_invalid_latency_interval():
         assert "greater than zero" in str(exc)
     else:
         raise AssertionError("Expected invalid latency interval to be rejected")
+
+
+
+def test_telemetry_includes_live_intelligence_snapshot(monkeypatch):
+    monkeypatch.setattr(server.monitor_agent, "build_tick", _fake_tick)
+    monkeypatch.setattr(
+        server.collectors, "measure_tcp_connect_latency",
+        lambda **kwargs: {
+            "host": kwargs["host"], "port": kwargs["port"],
+            "method": "tcp_connect", "latency_ms": 11.0,
+        },
+    )
+    app = server.create_app(interval_seconds=0.02, use_lhm=False)
+
+    with TestClient(app) as client:
+        deadline = time.monotonic() + 2
+        response = client.get("/api/telemetry")
+        while response.status_code == 503 and time.monotonic() < deadline:
+            time.sleep(0.01)
+            response = client.get("/api/telemetry")
+        assert response.status_code == 200
+        intelligence = response.json()["intelligence"]
+        assert intelligence["overall_status"] == "healthy"
+        assert intelligence["active_issue_count"] == 0
+        assert intelligence["issues"] == []
+        assert intelligence["process_analysis"]["sampled_process_count"] == 0

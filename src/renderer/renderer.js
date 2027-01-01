@@ -115,49 +115,60 @@ function renderTelemetry(tick) {
   renderMetrics(tick);
   renderNetwork(tick);
   setConnectionStatus(true, tick.sources?.lhm_available);
+  renderInsights(tick.intelligence);
 }
 
 // ---------------------------------------------------------------------
-// Insights panel (Phase 4 UI preparation)
-//
-// This is UI scaffolding only — there is no detection logic here yet.
-// MOCK_INSIGHTS_ISSUES below is hand-written preview data, not derived
-// from live telemetry, and is clearly labeled as such in the panel
-// ("Preview — mock data"). A future Phase 4 backend can compute real
-// issues from the telemetry this dashboard already receives and render
-// them by calling renderInsights(realIssues) — the markup and styling
-// don't need to change.
+// Live Insights panel (Phase 4)
 // ---------------------------------------------------------------------
 
 const SEVERITY_LABEL = { critical: "Critical", warning: "Warning", info: "Info" };
 const STATUS_LABEL = { critical: "Critical", warning: "Warning", healthy: "Healthy" };
 
-const MOCK_INSIGHTS_ISSUES = [
-  {
-    id: "disk-93",
-    severity: "critical",
-    category: "Storage",
-    title: "Disk usage approaching capacity",
-    evidence: "System drive at 93% used",
-    recommendation: "Free up space, or move large files to another drive.",
-  },
-  {
-    id: "gpu-hot",
-    severity: "warning",
-    category: "GPU",
-    title: "GPU running hot under load",
-    evidence: "Utilization 82%, temperature 71°C",
-    recommendation: "Increase fan speed to 85%, or improve case airflow.",
-  },
-];
-
-function overallInsightsStatus(issues) {
-  if (issues.some((i) => i.severity === "critical")) return "critical";
-  if (issues.some((i) => i.severity === "warning")) return "warning";
-  return "healthy";
+function formatIssueEvidence(evidence) {
+  if (!evidence || typeof evidence !== "object") return String(evidence || "Evidence recorded");
+  const parts = [];
+  if (isValidMetric(evidence.value)) {
+    parts.push(Number(evidence.value).toFixed(1) + (evidence.unit || ""));
+  }
+  if (isValidMetric(evidence.observed_duration_seconds)) {
+    parts.push(Number(evidence.observed_duration_seconds).toFixed(0) + "s sustained");
+  }
+  if (evidence.memory_type === "shared") parts.push("shared GPU memory");
+  if (isValidMetric(evidence.used_mb) && isValidMetric(evidence.total_mb)) {
+    parts.push(Number(evidence.used_mb).toFixed(0) + " / " + Number(evidence.total_mb).toFixed(0) + " MB");
+  } else if (isValidMetric(evidence.available_mb)) {
+    parts.push(Number(evidence.available_mb).toFixed(0) + " MB available");
+  }
+  if (isValidMetric(evidence.free_gb)) parts.push(Number(evidence.free_gb).toFixed(1) + " GB free");
+  if (evidence.mountpoint) parts.push(String(evidence.mountpoint));
+  if (evidence.gpu_name && !parts.includes(String(evidence.gpu_name))) parts.push(String(evidence.gpu_name));
+  return parts.join(" · ") || "Sensor evidence recorded";
 }
 
-function renderInsights(issues) {
+function renderProcessSummary(processAnalysis) {
+  const node = document.getElementById("processSummary");
+  if (!node) return;
+  if (!processAnalysis || !processAnalysis.sampled_process_count) {
+    node.textContent = "Process snapshot — waiting for process samples";
+    node.title = "Process metrics are unavailable until the local collector reports them.";
+    return;
+  }
+  const cpu = processAnalysis.top_cpu;
+  const memory = processAnalysis.top_memory;
+  const cpuText = cpu
+    ? String(cpu.name) + " (" + (isValidMetric(cpu.cpu_pct) ? Number(cpu.cpu_pct).toFixed(0) + "%" : "CPU n/a") + ")"
+    : "—";
+  const memoryText = memory
+    ? String(memory.name) + " (" + (isValidMetric(memory.memory_mb) ? Number(memory.memory_mb).toFixed(0) + " MB" : "memory n/a") + ")"
+    : "—";
+  const notable = Array.isArray(processAnalysis.notable_during_pressure) ? processAnalysis.notable_during_pressure : [];
+  const contextText = notable.length ? " · observed during pressure: " + notable.slice(0, 2).map(function (item) { return item.name; }).join(", ") : "";
+  node.textContent = "Top sampled processes — CPU: " + cpuText + " · Memory: " + memoryText + contextText;
+  node.title = processAnalysis.ranking_scope || "Process rankings are based on the collector's sampled process set.";
+}
+
+function renderInsights(intelligence) {
   const statusDot = document.getElementById("statusDot");
   const statusText = document.getElementById("statusText");
   const issuesCount = document.getElementById("issuesCount");
@@ -166,17 +177,37 @@ function renderInsights(issues) {
   const recommendationRow = document.getElementById("recommendationRow");
   const recAction = document.getElementById("recAction");
   const flag = document.getElementById("aiFlag");
+  const meta = document.getElementById("insightsMeta");
+
+  renderProcessSummary(intelligence && intelligence.process_analysis);
+
   if (!statusDot || !statusText || !issuesCount || !list || !empty || !recommendationRow || !recAction) return;
+  if (!intelligence || !Array.isArray(intelligence.issues)) {
+    statusDot.className = "status-dot";
+    statusText.textContent = "Waiting for analysis";
+    issuesCount.textContent = "Intelligence data unavailable";
+    list.replaceChildren();
+    list.style.display = "none";
+    empty.style.display = "none";
+    recommendationRow.style.display = "none";
+    if (flag) flag.style.display = "none";
+    if (meta) meta.textContent = "Waiting for live telemetry";
+    return;
+  }
 
-  const status = overallInsightsStatus(issues);
-  statusDot.className = `status-dot status-${status}`;
+  const issues = intelligence.issues;
+  const status = ["healthy", "warning", "critical"].includes(intelligence.overall_status)
+    ? intelligence.overall_status
+    : (issues.some((item) => item.severity === "critical") ? "critical"
+      : issues.length ? "warning" : "healthy");
+  statusDot.className = "status-dot status-" + status;
   statusText.textContent = STATUS_LABEL[status];
-  issuesCount.textContent = issues.length === 0
-    ? "No active issues"
-    : `${issues.length} active issue${issues.length > 1 ? "s" : ""}`;
+  const count = Number.isFinite(intelligence.active_issue_count) ? intelligence.active_issue_count : issues.length;
+  issuesCount.textContent = count + " active issue" + (count === 1 ? "" : "s");
+  if (flag) flag.style.display = status === "healthy" ? "none" : "inline-block";
+  if (meta) meta.textContent = intelligence.summary || "Based on available local telemetry";
 
-  if (flag) flag.style.display = issues.length > 0 ? "inline-block" : "none";
-
+  list.replaceChildren();
   if (issues.length === 0) {
     list.style.display = "none";
     recommendationRow.style.display = "none";
@@ -188,17 +219,44 @@ function renderInsights(issues) {
   empty.style.display = "none";
   recommendationRow.style.display = "flex";
 
-  list.innerHTML = issues.map((issue) => `
-    <div class="issue">
-      <span class="tag ${issue.severity}">${SEVERITY_LABEL[issue.severity] || "Info"}</span>
-      <span class="issue-category">${issue.category}</span>
-      <span class="issue-text">${issue.title} — ${issue.evidence}</span>
-    </div>
-  `).join("");
+  for (const issue of issues) {
+    const row = document.createElement("div");
+    row.className = "issue";
 
-  const [top, ...rest] = issues;
-  recAction.innerHTML = `<span class="lead">Recommended —</span> ${top.recommendation}`
-    + (rest.length > 0 ? ` <span class="rec-more">+${rest.length} more</span>` : "");
+    const severity = document.createElement("span");
+    const severityClass = issue.severity === "warning" ? "warn" : (issue.severity || "info");
+    severity.className = "tag " + severityClass;
+    severity.textContent = SEVERITY_LABEL[issue.severity] || "Info";
+
+    const category = document.createElement("span");
+    category.className = "issue-category";
+    category.textContent = String(issue.category || "System");
+
+    const details = document.createElement("span");
+    details.className = "issue-text";
+    const evidence = formatIssueEvidence(issue.evidence);
+    const cause = Array.isArray(issue.probable_causes) && issue.probable_causes.length
+      ? " · " + issue.probable_causes[0]
+      : "";
+    details.textContent = String(issue.title || "Performance observation") + " — " + evidence + cause;
+    details.title = details.textContent;
+
+    row.append(severity, category, details);
+    list.appendChild(row);
+  }
+
+  const top = issues[0];
+  recAction.replaceChildren();
+  const lead = document.createElement("span");
+  lead.className = "lead";
+  lead.textContent = "Recommended —";
+  recAction.append(lead, document.createTextNode(" " + (top.recommendation || "Review the evidence above.")));
+  if (issues.length > 1) {
+    const more = document.createElement("span");
+    more.className = "rec-more";
+    more.textContent = " +" + (issues.length - 1) + " more";
+    recAction.appendChild(more);
+  }
 }
 
 const hud = document.getElementById("hud");
@@ -343,4 +401,4 @@ function scheduleReconnect() {
 renderMetrics(null);
 setConnectionStatus(false);
 connectTelemetry();
-renderInsights(MOCK_INSIGHTS_ISSUES);
+renderInsights(null);

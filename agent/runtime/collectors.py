@@ -530,10 +530,13 @@ def get_battery_info(warnings: List[str]) -> Optional[Dict[str, Any]]:
 # Processes -----------------------------------------------------------------
 
 def get_top_processes(warnings: List[str], top_n: int = 8) -> List[Dict[str, Any]]:
+    """Return the union of the top CPU and top memory processes.
+
+    Each process is sampled once. The result may contain up to 2 * top_n
+    entries so process intelligence can rank both resources independently.
+    """
     procs = []
-    # PID 0 / Windows "System Idle Process" represents unused CPU capacity,
-    # not an application consuming CPU. Including it can report hundreds of
-    # percent and incorrectly rank it as the busiest process.
+    # PID 0 / Windows "System Idle Process" represents unused CPU capacity.
     for process in psutil.process_iter(["pid", "name"]):
         try:
             name = process.info.get("name")
@@ -542,13 +545,29 @@ def get_top_processes(warnings: List[str], top_n: int = 8) -> List[Dict[str, Any
             with process.oneshot():
                 cpu = process.cpu_percent(interval=None)
                 mem = process.memory_info().rss
-            procs.append({"pid": process.pid, "name": name, "cpu_pct": cpu, "memory_mb": round(mem / (1024 ** 2), 1)})
+            procs.append({
+                "pid": process.pid,
+                "name": name,
+                "cpu_pct": cpu,
+                "memory_mb": round(mem / (1024 ** 2), 1),
+            })
         except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
             continue
         except Exception as exc:  # noqa: BLE001
             warnings.append(f"process_iter entry failed: {exc}")
-    procs.sort(key=lambda item: (item["cpu_pct"] or 0, item["memory_mb"] or 0), reverse=True)
-    return procs[:max(0, top_n)]
+
+    if top_n <= 0:
+        return []
+    by_cpu = sorted(procs, key=lambda item: item["cpu_pct"] or 0, reverse=True)[:top_n]
+    by_memory = sorted(procs, key=lambda item: item["memory_mb"] or 0, reverse=True)[:top_n]
+    selected = {item["pid"]: item for item in by_cpu}
+    for item in by_memory:
+        selected.setdefault(item["pid"], item)
+    return sorted(
+        selected.values(),
+        key=lambda item: (item["cpu_pct"] or 0, item["memory_mb"] or 0),
+        reverse=True,
+    )
 
 
 def get_static_system_info(warnings: List[str]) -> Dict[str, Any]:

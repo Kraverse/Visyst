@@ -20,6 +20,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 import collectors
 import lhm_client
 import monitor_agent
+import intelligence
 
 logger = logging.getLogger("visyst.server")
 
@@ -88,6 +89,7 @@ async def _sampling_loop(app: FastAPI, settings: ServerSettings) -> None:
                 prev_disk_sample=previous_disk,
                 latency_result=latency_result,
             )
+            tick["intelligence"] = app.state.intelligence_engine.analyze(tick)
             app.state.latest_tick = tick
 
             # Keep only the newest tick for slow clients; stale telemetry is
@@ -145,6 +147,7 @@ def create_app(
     async def lifespan(app: FastAPI):
         app.state.latest_tick = None
         app.state.subscribers = set()
+        app.state.intelligence_engine = intelligence.PerformanceIntelligence()
         sampler = asyncio.create_task(_sampling_loop(app, settings))
         app.state.sampler_task = sampler
         try:
