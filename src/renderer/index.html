@@ -91,6 +91,7 @@
 
       <div class="issue-list" id="issueList"></div>
       <div class="process-summary" id="processSummary">Waiting for process samples</div>
+      <div class="process-summary" id="runtimeOverheadSummary">Measuring Visyst runtime overhead…</div>
 
       <details class="optimization-section" id="optimizationSection">
         <summary>Process actions <span id="optimizationSupport">Checking support…</span></summary>
@@ -100,7 +101,8 @@
           <div id="optimizationProposals" class="optimization-proposals"></div>
           <div class="optimization-history">
             <strong>Recent approved actions</strong>
-            <div id="optimizationHistory">No approved actions yet.</div>
+            <div id="optimizationHistory">Local action history will appear here.</div>
+            <p class="optimization-explainer">Before/after readings are captured 15 seconds after an approved action. Differences are observational, not proof of causation.</p>
           </div>
         </div>
       </details>

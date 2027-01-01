@@ -28,6 +28,7 @@ EXPECTED_TOP_LEVEL_KEYS = {
     "battery",
     "power",
     "top_processes",
+    "runtime_overhead",
     "sources",
     "warnings",
 }

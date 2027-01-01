@@ -44,6 +44,7 @@ def setup_manager(close_request=lambda pid: 1):
         close_request=close_request,
         current_pid=999,
         current_user="katke",
+        history_db_path=":memory:",
     )
     samples = [{"pid": 1234, "name": "editor.exe", "cpu_pct": 25, "memory_mb": 800}]
     return manager, proc, samples

@@ -9,8 +9,9 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - **Phase 3 complete:** Loopback-only FastAPI and WebSocket telemetry service.
 - **Phase 4 complete:** Deterministic performance intelligence, sampled process analysis, live Insights integration and automated tests.
 - **Phase 5 complete:** On-demand Groq assistant with a bounded, read-only telemetry tool registry.
-- **Phase 6 implemented:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
-- **Phases 7–8 planned:** Before/after verification, persistent action history, packaging and release.
+- **Phase 6 complete:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
+- **Phase 7 implemented:** Persistent local SQLite action history, 15-second before/after telemetry verification, and a measured Visyst runtime overhead indicator. Full process scans are cached and refreshed every 10 seconds by default.
+- **Phase 8 planned:** Windows packaging and release.
 
 ## Stack
 
@@ -67,7 +68,7 @@ Phase 6 process actions are separate from the AI tool registry. The current Wind
 - **Ask app to close:** posts WM_CLOSE to visible windows of the selected user-owned process. It respects the app's own save prompts and never force-terminates it.
 - **Lower process priority:** moves a Normal/Above Normal process to Below Normal and records the previous value for restoration.
 
-Every action is proposed first, expires after two minutes, revalidates PID/name/owner/create-time, and requires a separate approval button plus confirmation dialog. Protected Windows processes, Visyst, LibreHardwareMonitor, other users' processes and unsupported platforms are rejected. Action history is currently kept in memory for the running session. Fan writes remain unavailable because no verified fan-control interface is exposed by this device.
+Every action is proposed first, expires after two minutes, revalidates PID/name/owner/create-time, and requires a separate approval button plus confirmation dialog. Protected Windows processes, Visyst, LibreHardwareMonitor, other users' processes and unsupported platforms are rejected. Action history is persisted locally in SQLite under `%LOCALAPPDATA%\\Visyst\\action_history.sqlite3` on Windows. Fan writes remain unavailable because no verified fan-control interface is exposed by this device.
 
 Missing sensors remain unavailable, never zero or fabricated. Intel integrated graphics shared memory is not represented as dedicated VRAM. Network latency is TCP connection setup time, not ICMP ping.
 
@@ -79,8 +80,10 @@ Missing sensors remain unavailable, never zero or fabricated. Intel integrated g
 4. Performance intelligence and bottleneck detection
 5. Groq AI assistant
 6. Approval-based agentic optimization
-7. Before/after verification and persistent action history
-8. Windows packaging and release
+7. Before/after verification and persistent action history — implemented
+8. Windows packaging and release — next
+
+Each successful action is followed by a telemetry snapshot after 15 seconds. The UI reports measured CPU/RAM/temperature/GPU differences when available; concurrent workload changes mean the comparison does not prove the action caused the differences.
 
 ## License
 
