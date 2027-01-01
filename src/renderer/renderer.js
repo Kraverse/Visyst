@@ -933,14 +933,69 @@ if (aiChatToggle && aiChatBody) {
   });
 }
 
+
+function formatAIErrorDetail(detail, statusCode) {
+  if (typeof detail === "string" && detail.trim()) return detail.trim();
+
+  if (Array.isArray(detail)) {
+    const messages = detail.map((item) => {
+      if (typeof item === "string") return item;
+      if (!item || typeof item !== "object") return "";
+      const message = typeof item.msg === "string" ? item.msg : "";
+      const location = Array.isArray(item.loc)
+        ? item.loc.map((part) => String(part)).join(".")
+        : "";
+      return message ? (location ? location + ": " + message : message) : "";
+    }).filter(Boolean);
+    if (messages.length) return messages.join(" · ");
+  }
+
+  if (detail && typeof detail === "object") {
+    for (const key of ["message", "error", "detail"]) {
+      if (typeof detail[key] === "string" && detail[key].trim()) return detail[key].trim();
+    }
+    try {
+      const safe = JSON.stringify(detail);
+      if (safe && safe !== "{}") return safe.slice(0, 500);
+    } catch (error) {
+      // Fall through to the status-based message.
+    }
+  }
+
+  return statusCode ? "The AI request failed (HTTP " + statusCode + "). Check the local service log and try again." :
+    "The AI request failed. Check the local service and try again.";
+}
+
+async function readAIResponse(response) {
+  const raw = await response.text();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : { detail: String(parsed) };
+  } catch (error) {
+    return { detail: raw.slice(0, 500) };
+  }
+}
+
+function prepareAIHistory(history) {
+  return (Array.isArray(history) ? history : [])
+    .slice(-8)
+    .filter((item) => item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
+    .map((item) => ({
+      role: item.role,
+      // Pydantic's AIHistoryMessage accepts at most 1600 characters.
+      content: item.content.trim().slice(0, 1600),
+    }))
+    .filter((item) => item.content.length > 0);
+}
+
 if (aiChatForm) {
   aiChatForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     const question = aiChatInput ? aiChatInput.value.trim() : "";
     if (!question || aiRequestPending || !aiConfigured) return;
 
-    const priorHistory = aiConversation.slice(-8);
-    aiConversation.push({ role: "user", content: question });
+    const priorHistory = prepareAIHistory(aiConversation);
     appendAIMessage("user", question);
     if (aiChatInput) aiChatInput.value = "";
     aiRequestPending = true;
@@ -953,18 +1008,26 @@ if (aiChatForm) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: question, history: priorHistory }),
       });
-      const payload = await response.json();
-      if (!response.ok) throw new Error(payload.detail || "The AI request failed.");
-      const answer = String(payload.answer || "Visyst received an empty answer.");
+      const payload = await readAIResponse(response);
+      if (!response.ok) {
+        throw new Error(formatAIErrorDetail(payload.detail ?? payload.message ?? payload.error, response.status));
+      }
+      if (typeof payload.answer !== "string" || !payload.answer.trim()) {
+        throw new Error("Groq returned an invalid or empty answer. Please retry your question.");
+      }
+      const answer = payload.answer.trim();
       const tools = Array.isArray(payload.tools_used) ? payload.tools_used : [];
       const meta = "Groq · " + String(payload.model || "model") +
         (tools.length ? " · read " + tools.join(", ") : "");
       appendAIMessage("assistant", answer, meta);
+      aiConversation.push({ role: "user", content: question });
       aiConversation.push({ role: "assistant", content: answer });
       aiConversation = aiConversation.slice(-12);
       if (aiChatStatus) aiChatStatus.textContent = "Groq ready · on-demand";
     } catch (error) {
-      const message = error instanceof Error ? error.message : "The AI request failed.";
+      const message = error instanceof Error && error.message
+        ? error.message
+        : formatAIErrorDetail(error, 0);
       appendAIMessage("assistant", message);
       if (aiChatStatus) aiChatStatus.textContent = "Request unavailable";
     } finally {

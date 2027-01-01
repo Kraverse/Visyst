@@ -62,3 +62,22 @@ def test_unknown_tool_is_never_executed_and_receives_safe_error():
     assert result["answer"] == "I can only inspect telemetry."
     tool_message = next(item for item in requests[1]["messages"] if item["role"]=="tool")
     assert "not available" in tool_message["content"]
+
+
+def test_metrics_tool_explains_fan_controls_are_read_only():
+    result = GroqAssistant._run_tool(
+        "get_current_metrics",
+        {},
+        {"fans":[{"name":"CPU Fan","rpm":2200},{"name":"GPU Fan","rpm":None}]},
+    )
+    assert result["fan_sensors"] == [{"name":"CPU Fan","rpm":2200},{"name":"GPU Fan"}]
+    assert result["fan_control"]["available"] is False
+    assert "read-only" in result["fan_control"]["reason"]
+
+
+def test_fan_guidance_does_not_claim_visyst_can_change_speed():
+    from ai_assistant import SYSTEM_PROMPT
+
+    assert "cannot currently change" in SYSTEM_PROMPT
+    assert "manufacturer-provided" in SYSTEM_PROMPT
+    assert "you cannot" in SYSTEM_PROMPT

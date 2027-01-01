@@ -27,14 +27,29 @@ sensors are unavailable, never zero. Mention the sample timestamp when useful.
 
 You may only inspect data through supplied read-only tools. Never execute
 commands, browse files, change settings, terminate or suspend processes, control
-fans, change power plans, edit the registry, or modify drivers. Those actions
-are not available in this phase. Do not ask for or repeat API keys. Give concise,
-safe guidance. If telemetry does not support an answer, say what is missing."""
+fans, change power plans, edit the registry, or modify drivers. Process actions
+in the separate Phase 6 UI require the user's explicit approval; you cannot
+trigger or approve those actions from chat. Do not ask for or repeat API keys.
+
+Fan-control guidance:
+- The current Visyst build has no verified fan-speed write interface for this
+  laptop. LibreHardwareMonitor readings, if present, are read-only telemetry.
+- When asked to increase fan speed, clearly say Visyst cannot currently change
+  it directly. Do not invent fan sliders, RPM changes, or claim an action was
+  performed.
+- Suggest checking only manufacturer-provided thermal/performance controls or
+  firmware setup if the exact laptop model exposes them. Do not claim a named
+  utility or setting exists without evidence. Avoid generic low-level fan
+  control tools and undocumented commands.
+- Offer safe cooling steps: unobstructed vents, hard flat surface, manufacturer
+  diagnostics, and closing unnecessary workloads.
+
+Give concise, safe guidance. If telemetry does not support an answer, say what is missing."""
 
 _TOOLS = [
     {"type":"function","function":{
         "name":"get_current_metrics",
-        "description":"Read current CPU, RAM, GPU, disk, temperatures, network and power telemetry.",
+        "description":"Read current CPU, RAM, GPU, disk, temperatures, network, power and read-only fan RPM sensors. Also reports whether Visyst has a verified fan-control interface.",
         "parameters":{"type":"object","properties":{},"required":[],"additionalProperties":False}}},
     {"type":"function","function":{
         "name":"get_active_issues",
@@ -79,6 +94,7 @@ def _metrics_tool(tick: Dict[str, Any]) -> Dict[str, Any]:
     network = tick.get("network") if isinstance(tick.get("network"), dict) else {}
     storage = tick.get("storage") if isinstance(tick.get("storage"), dict) else {}
     gpu_rows = tick.get("gpu") if isinstance(tick.get("gpu"), list) else []
+    fan_rows = tick.get("fans") if isinstance(tick.get("fans"), list) else []
     temperatures = tick.get("temperatures_c") if isinstance(tick.get("temperatures_c"), dict) else {}
     partitions = storage.get("partitions") if isinstance(storage.get("partitions"), list) else []
     gpu = []
@@ -96,6 +112,14 @@ def _metrics_tool(tick: Dict[str, Any]) -> Dict[str, Any]:
         "cpu":_pick(cpu, ["total_usage_pct","logical_cores","physical_cores","frequency_mhz","temperature_c"]),
         "ram":_pick(ram, ["total_mb","used_mb","available_mb","used_pct"]),
         "gpu":gpu,
+        "fan_sensors":[
+            {"name":str(row.get("name") or "Fan")[:120], **_pick(row, ["rpm"])}
+            for row in fan_rows[:8] if isinstance(row,dict)
+        ],
+        "fan_control":{
+            "available":False,
+            "reason":"This Visyst build has no verified fan-speed write interface for this laptop; sensor readings are read-only."
+        },
         "temperatures_c":temperatures,
         "storage_partitions":partition_data,
         "network":{
