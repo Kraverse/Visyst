@@ -113,6 +113,7 @@ function setConnectionStatus(socketConnected, lhmAvailable = null) {
 
 function renderTelemetry(tick) {
   renderMetrics(tick);
+  renderCoolingStatus(tick);
   renderNetwork(tick);
   setConnectionStatus(true, tick.sources?.lhm_available);
   renderInsights(tick.intelligence);
@@ -294,25 +295,38 @@ tabAI.addEventListener("click", () => {
   panelFan.style.display = "none";
 });
 
-const modeAuto = document.getElementById("modeAuto");
-const modeManual = document.getElementById("modeManual");
-const fanNote = document.getElementById("fanNote");
-const sliders = document.querySelectorAll(".zone-slider");
+function renderCoolingStatus(tick) {
+  const temperatureNode = document.getElementById("coolingCpuTemp");
+  const sensorNode = document.getElementById("coolingFanSensor");
+  const readingsNode = document.getElementById("coolingFanReadings");
+  if (!temperatureNode || !sensorNode || !readingsNode) return;
 
-modeAuto.addEventListener("click", () => {
-  sliders.forEach((slider) => { slider.disabled = true; });
-  fanNote.textContent = "Fan control is unavailable: this device has no verified fan-control interface. Visyst only reads supported fan sensors.";
-});
-modeManual.addEventListener("click", () => {
-  sliders.forEach((slider) => { slider.disabled = true; });
-  fanNote.textContent = "Fan control is unavailable: this device has no verified fan-control interface. Visyst only reads supported fan sensors.";
-});
+  const temperature = tick?.temperatures_c?.cpu_package ?? tick?.cpu?.temperature_c;
+  temperatureNode.textContent = isValidMetric(temperature)
+    ? Number(temperature).toFixed(0) + "°C"
+    : "Unavailable";
 
-sliders.forEach((slider) => {
-  slider.addEventListener("input", () => {
-    slider.nextElementSibling.textContent = slider.value + "%";
-  });
-});
+  const fans = Array.isArray(tick?.fans) ? tick.fans.filter((fan) =>
+    fan && isValidMetric(fan.rpm) && Number(fan.rpm) >= 0
+  ) : [];
+  sensorNode.textContent = fans.length
+    ? fans.length + " detected"
+    : "Not reported";
+
+  readingsNode.replaceChildren();
+  readingsNode.hidden = fans.length === 0;
+  for (const fan of fans) {
+    const row = document.createElement("div");
+    row.className = "cooling-fan-reading";
+    const label = document.createElement("span");
+    label.textContent = String(fan.name || "Fan");
+    const value = document.createElement("strong");
+    value.textContent = Math.round(Number(fan.rpm)).toLocaleString() + " RPM";
+    row.append(label, value);
+    readingsNode.appendChild(row);
+  }
+}
+
 
 document.getElementById("winMinBtn").addEventListener("click", () => {
   if (window.visyst && typeof window.visyst.minimizeWindow === "function") {

@@ -39,7 +39,7 @@
   <div class="rule"></div>
 
   <div class="tabs">
-    <button class="tab" id="tabFan">Fan control</button>
+    <button class="tab" id="tabFan">Cooling</button>
     <button class="tab active" id="tabAI">Insights<span class="flag" id="aiFlag"></span></button>
   </div>
 
@@ -47,36 +47,38 @@
     <div class="rule"></div>
 
     <div class="panel-inner" id="panelFan" style="display:none;">
-      <div class="mode-row">
-        <span class="mode-label">Fan mode</span>
-        <div class="mode-switch">
-          <button class="mode-opt active" id="modeAuto" disabled>Auto</button>
-          <button class="mode-opt" id="modeManual" disabled>Manual</button>
+      <div class="cooling-panel">
+        <div class="cooling-heading">
+          <div>
+            <div class="cooling-title">Firmware-managed cooling</div>
+            <div class="cooling-subtitle">The laptop controls its cooling automatically.</div>
+          </div>
+          <span class="cooling-state">Automatic</span>
         </div>
-      </div>
 
-      <div class="zones" id="zones">
-        <div class="zone">
-          <span class="zone-label">CPU fan</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
-          <span class="zone-val">—</span>
-          <span class="zone-rpm">Unavailable</span>
+        <div class="cooling-readings">
+          <div class="cooling-reading">
+            <span>CPU temperature</span>
+            <strong id="coolingCpuTemp">—</strong>
+          </div>
+          <div class="cooling-reading">
+            <span>Fan RPM sensors</span>
+            <strong id="coolingFanSensor">Checking…</strong>
+          </div>
+          <div class="cooling-reading">
+            <span>Manual fan override</span>
+            <strong>Not exposed</strong>
+          </div>
         </div>
-        <div class="zone">
-          <span class="zone-label">GPU fan</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
-          <span class="zone-val">—</span>
-          <span class="zone-rpm">Unavailable</span>
-        </div>
-        <div class="zone">
-          <span class="zone-label">Case fans</span>
-          <input type="range" class="zone-slider" min="0" max="100" value="0" disabled>
-          <span class="zone-val">—</span>
-          <span class="zone-rpm">Unavailable</span>
-        </div>
-      </div>
 
-      <div class="fan-note" id="fanNote">Fan control is unavailable: no verified fan-control interface is exposed by this laptop. Visyst only reads supported fan sensors.</div>
+        <div class="cooling-fan-list" id="coolingFanReadings" hidden></div>
+        <p class="cooling-note" id="coolingNote">
+          Visyst has not detected a supported fan-speed control interface. It will not write to embedded-controller or firmware registers.
+        </p>
+        <p class="cooling-note cooling-note-secondary">
+          HP thermal-profile options are model-dependent. Check HP Command Center or HP CoolSense if either is installed; these are OEM-managed profiles, not direct RPM sliders.
+        </p>
+      </div>
     </div>
 
     <div class="panel-inner" id="panelAI">

@@ -4,10 +4,12 @@ on:
   push:
     paths:
       - "agent/runtime/**"
+      - "src/renderer/**"
       - ".github/workflows/phase2-runtime-tests.yml"
   pull_request:
     paths:
       - "agent/runtime/**"
+      - "src/renderer/**"
 
 permissions:
   contents: read
