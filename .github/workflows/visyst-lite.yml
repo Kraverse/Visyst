@@ -23,6 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate Windows and platform icons
+        run: npx --yes @tauri-apps/cli@2 icon ../assets/visyst-lite-icon.png --output icons
       - name: Generate lockfile
         run: cargo generate-lockfile
       - name: Cargo test
@@ -39,6 +44,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Generate Windows and platform icons
+        run: npx --yes @tauri-apps/cli@2 icon ../assets/visyst-lite-icon.png --output icons
       - name: Generate lockfile
         run: cargo generate-lockfile
       - name: Check dashboard JavaScript syntax
