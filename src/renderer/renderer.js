@@ -86,7 +86,7 @@ function renderCooling(tick) {
     list.appendChild(row);
   });
   $("coolingNote").textContent = !tick?.sources?.lhm_available
-    ? "Start LibreHardwareMonitor, enable Options → Remote Web Server, then configure its JSON URL under Ask Visyst → Local setup. Temperature readings are not estimated."
+    ? "Start LibreHardwareMonitor, enable Options → Remote Web Server, then configure its JSON URL under Ask Visyst → Settings → Hardware sensor settings. Temperature readings are not estimated."
     : (!safeNumber(temp)
       ? "LibreHardwareMonitor is connected, but this laptop/driver is not exposing a CPU temperature sensor."
       : "Cooling telemetry is read-only. Fan-speed writing is not supported by this laptop, so Visyst will not change firmware or embedded-controller registers.");
