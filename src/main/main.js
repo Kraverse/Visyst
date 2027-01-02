@@ -182,7 +182,7 @@ ipcMain.handle("visyst:save-settings", async (event, settings) => {
   const lhmUrl = typeof settings.lhmUrl === "string" ? settings.lhmUrl.trim() : "";
 
   if (groqApiKey) {
-    if (groqApiKey.length < 20 || groqApiKey.length > 512 || /[\\r\\n]/.test(groqApiKey)) {
+    if (groqApiKey.length < 20 || groqApiKey.length > 512 || /[\r\n]/.test(groqApiKey)) {
       throw new Error("The Groq API key format looks invalid. Check the key and try again.");
     }
     values.GROQ_API_KEY = groqApiKey;
@@ -195,7 +195,7 @@ ipcMain.handle("visyst:save-settings", async (event, settings) => {
     } catch (error) {
       throw new Error("Enter a valid LibreHardwareMonitor JSON URL.");
     }
-    if (parsed.protocol !== "http:" || parsed.username || parsed.password || /[\\r\\n]/.test(lhmUrl)) {
+    if (parsed.protocol !== "http:" || parsed.username || parsed.password || /[\r\n]/.test(lhmUrl)) {
       throw new Error("Use an HTTP URL without username or password, for example http://localhost:8085/data.json.");
     }
     values.VISYST_LHM_URL = parsed.toString();
@@ -211,13 +211,13 @@ ipcMain.handle("visyst:save-settings", async (event, settings) => {
 
   let lines = [];
   try {
-    lines = fs.readFileSync(envPath, "utf8").split(/\\r?\\n/);
+    lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
 
   for (const [key, value] of Object.entries(values)) {
-    const expression = new RegExp("^\\\\s*(?:export\\\\s+)?" + key + "\\\\s*=");
+    const expression = new RegExp("^\\s*(?:export\\s+)?" + key + "\\s*=");
     const index = lines.findIndex((line) => expression.test(line));
     const replacement = key + "=" + value;
     if (index >= 0) lines[index] = replacement;
@@ -225,14 +225,12 @@ ipcMain.handle("visyst:save-settings", async (event, settings) => {
   }
 
   const temporaryPath = envPath + ".tmp";
-  fs.writeFileSync(temporaryPath, lines.join("\\n").replace(/\\n+$/, "") + "\\n", {
+  fs.writeFileSync(temporaryPath, lines.join("\n").replace(/\n+$/, "") + "\n", {
     encoding: "utf8",
     mode: 0o600,
   });
   fs.renameSync(temporaryPath, envPath);
 
-  // The Python telemetry child reads this file at startup. Relaunching applies
-  // Groq and the LHM URL without exposing the key to renderer-side storage.
   setTimeout(() => {
     app.relaunch();
     app.exit(0);
