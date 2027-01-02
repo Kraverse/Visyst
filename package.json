@@ -1,53 +1,12 @@
 {
-  "name": "visyst",
-  "productName": "Visyst",
-  "version": "0.1.1",
-  "description": "Visyst — System Vigilance. A floating desktop performance monitor.",
-  "main": "src/main/main.js",
+  "name": "visyst-lite",
+  "productName": "Visyst Lite",
+  "version": "2.0.0",
   "private": true,
+  "description": "Native Tauri + Rust Windows system vigilance app.",
   "scripts": {
-    "start": "electron .",
-    "lint:html": "echo \"No HTML linter configured yet\" && exit 0",
-    "dist:win": "npx --yes electron-builder@26 --win nsis --x64 --publish never"
-  },
-  "devDependencies": {
-    "electron": "^33.0.0"
-  },
-  "license": "UNLICENSED",
-  "build": {
-    "appId": "com.kraverse.visyst",
-    "productName": "Visyst",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "src/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": "agent/runtime/dist/visyst-agent",
-        "to": "agent/visyst-agent"
-      }
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "Visyst-Setup-${version}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "Visyst"
-    }
+    "dev": "npx --yes @tauri-apps/cli@2 dev",
+    "build": "npx --yes @tauri-apps/cli@2 build --bundles nsis",
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   }
 }
