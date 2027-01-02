@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Generate lockfile
+        run: cargo generate-lockfile
       - name: Cargo test
         run: cargo test --locked
 
@@ -34,8 +36,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate lockfile
+        run: cargo generate-lockfile
       - name: Build NSIS installer
-        run: cargo tauri build --bundles nsis
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis
       - name: Verify installer size
         shell: pwsh
         run: |

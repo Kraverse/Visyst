@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.40.5"
 tauri = { version = "2.12", features = [] }
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 
 [profile.release]
 codegen-units = 1

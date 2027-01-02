@@ -49,3 +49,7 @@ __pycache__/
 .venv/
 venv/
 agent/visyst-phase2-agent.tar.gz
+
+# Tauri / Rust build outputs
+/src-tauri/target/
+/src-tauri/gen/

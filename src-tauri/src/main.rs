@@ -292,9 +292,10 @@ fn write_config(app: &AppHandle, updates: HashMap<String, String>) -> Result<(),
 }
 
 fn parse_number(raw: &str) -> Option<f64> {
-    let cleaned = raw.trim().replace(',', ".");
-    let prefix: String = cleaned.chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == '-' || *c == '+').collect();
-    prefix.parse::<f64>().ok().filter(|v| v.is_finite())
+    let raw = raw.trim();
+    let token: String = raw.chars().take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.' || *c == '-' || *c == '+').collect();
+    let normalized = if token.matches(',').count() == 1 && token.split(',').nth(1).map(|v| v.len() == 3).unwrap_or(false) { token.replace(',', "") } else { token.replace(',', ".") };
+    normalized.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 fn walk_lhm(node: &Value, path: &str, out: &mut Vec<Value>) {
@@ -333,6 +334,7 @@ async fn fetch_lhm(url: &str) -> (Vec<Value>, bool) {
 fn collect_windows_gpu() -> Value {
     #[cfg(windows)]
     {
+        use std::os::windows::process::CommandExt;
         let script = r#"
 $ErrorActionPreference='SilentlyContinue'
 $rows=@()
@@ -355,18 +357,6 @@ ConvertTo-Json -InputObject @($rows) -Compress
         }
     }
     json!({})
-}
-
-#[cfg(windows)]
-trait HideWindow {
-    fn creation_flags(&mut self, flags: u32) -> &mut Self;
-}
-#[cfg(windows)]
-impl HideWindow for Command {
-    fn creation_flags(&mut self, flags: u32) -> &mut Self {
-        use std::os::windows::process::CommandExt;
-        self.creation_flags(flags)
-    }
 }
 
 fn normalize_gpu_counters(rows: Value) -> Value {
@@ -602,7 +592,7 @@ fn validate_sample(state: &AppState, pid: u32) -> Result<(String,u64,f64,f64), S
     let start_time = sampled["start_time"].as_u64().ok_or("Process identity unavailable.")?;
     let (current_name,current_start) = current_process_identity(pid)?;
     if !current_name.eq_ignore_ascii_case(&name) || current_start != start_time { return Err("The process changed since it was sampled. Refresh and try again.".into()); }
-    let owner_priority = verify_owner_and_priority(pid)?;
+    let _owner_priority = verify_owner_and_priority(pid)?;
     let cpu = sampled["cpu_pct"].as_f64().unwrap_or(0.0);
     let ram = sampled["memory_mb"].as_f64().unwrap_or(0.0);
     Ok((name,start_time,cpu,ram))
