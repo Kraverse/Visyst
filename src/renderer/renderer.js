@@ -358,7 +358,9 @@ $("saveLocalSettings").addEventListener("click", async () => {
       $("groqApiKeyInput").value = "";
       editingGroqKey = false;
     }
-    $("localSettingsStatus").textContent = "Saved in your Windows user profile. Your Groq key is not shown again.";
+    $("localSettingsStatus").textContent = key
+      ? "Groq API key saved in your Windows user profile. The key is not shown again."
+      : "Hardware sensor settings saved in your Windows user profile.";
     await refreshAIStatus(); await refreshSnapshot();
     syncWindowHeight();
   } catch(error) { $("localSettingsStatus").textContent = String(error); }
