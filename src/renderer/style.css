@@ -430,3 +430,19 @@
 .ai-settings-save{margin-top:8px;border:1px solid var(--signal);border-radius:6px;padding:7px 9px;color:#fff;background:var(--signal);font:inherit;font-size:10.5px;font-weight:600;cursor:pointer;}
 .ai-settings-save:disabled{opacity:.55;cursor:wait;}
 .ai-settings-status{margin:6px 0 0;color:var(--faint);font-size:9.5px;line-height:1.35;}
+
+
+/* Visyst Lite local configuration and compact layout */
+.ai-settings-link{
+  flex-shrink:0;
+  border:0;
+  padding:3px 5px;
+  color:var(--signal);
+  background:transparent;
+  font:inherit;
+  font-size:10px;
+  cursor:pointer;
+}
+.ai-settings-link:hover{text-decoration:underline;}
+.ai-settings-status{overflow-wrap:anywhere;}
+.metric-value{white-space:nowrap;}

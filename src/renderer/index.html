@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<title>Visyst — System Vigilance</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' http://127.0.0.1:8765 ws://127.0.0.1:8765" />
+<title>Visyst Lite — System Vigilance</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' asset: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src ipc: http://ipc.localhost" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
 <div class="hud" id="hud">
-  <div class="titlebar">
-    <div class="titlebar-left">
-      <span class="state-ring is-offline" title="Waiting for telemetry connection"></span>
-      <span class="title">Performance monitor</span>
+  <div class="titlebar" data-tauri-drag-region>
+    <div class="titlebar-left" data-tauri-drag-region>
+      <span class="state-ring is-offline" data-tauri-drag-region title="Waiting for telemetry connection"></span>
+      <span class="title" data-tauri-drag-region>Visyst Lite</span>
     </div>
     <div class="titlebar-right">
       <div class="net">
@@ -35,9 +35,7 @@
   </div>
 
   <div class="rule"></div>
-  <div class="metrics" id="metrics" aria-live="polite"></div>
-  <div class="sensor-status" id="sensorStatus">Checking hardware sensors…</div>
-  <div class="sensor-status" id="sensorStatus">Checking hardware sensors…</div>
+  <div class="metrics" id="metrics" aria-live="polite"></div>  <div class="sensor-status" id="sensorStatus">Checking hardware sensors…</div>
   <div class="rule"></div>
 
   <div class="tabs">
@@ -126,28 +124,17 @@
           <span class="ai-service-status" id="aiServiceStatus">Checking Groq setup…</span>
         </button>
         <div class="ai-chat-body" id="aiChatBody" hidden>
+          
           <section class="ai-settings" aria-label="Local Visyst settings">
             <div class="ai-settings-title">Local setup</div>
             <label class="ai-settings-label" for="groqApiKeyInput">Groq API key</label>
             <div class="ai-settings-key-row">
               <input class="ai-settings-input" id="groqApiKeyInput" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key" />
-              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get key</a>
+              <button class="ai-settings-link" id="openGroqKeys" type="button">Get key</button>
             </div>
             <label class="ai-settings-label" for="lhmUrlInput">LibreHardwareMonitor JSON URL</label>
             <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://localhost:8085/data.json" placeholder="http://localhost:8085/data.json" />
-            <button class="ai-settings-save" id="saveLocalSettings" type="button">Save locally & restart Visyst</button>
-            <p class="ai-settings-status" id="localSettingsStatus">Your key stays in this Windows user profile. It is never stored in the app installation folder.</p>
-          </section>
-          <section class="ai-settings" aria-label="Local Visyst settings">
-            <div class="ai-settings-title">Local setup</div>
-            <label class="ai-settings-label" for="groqApiKeyInput">Groq API key</label>
-            <div class="ai-settings-key-row">
-              <input class="ai-settings-input" id="groqApiKeyInput" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key" />
-              <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get key</a>
-            </div>
-            <label class="ai-settings-label" for="lhmUrlInput">LibreHardwareMonitor JSON URL</label>
-            <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://localhost:8085/data.json" placeholder="http://localhost:8085/data.json" />
-            <button class="ai-settings-save" id="saveLocalSettings" type="button">Save locally & restart Visyst</button>
+            <button class="ai-settings-save" id="saveLocalSettings" type="button">Save settings</button>
             <p class="ai-settings-status" id="localSettingsStatus">Your key stays in this Windows user profile. It is never stored in the app installation folder.</p>
           </section>
           <div class="ai-chat-messages" id="aiChatMessages" role="log" aria-live="polite">
