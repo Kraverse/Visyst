@@ -6,6 +6,7 @@ let latestTick = null;
 let latestProcesses = [];
 let optimizationSupported = false;
 let aiConfigured = false;
+let editingGroqKey = false;
 let snapshotBusy = false;
 
 function safeNumber(value) {
@@ -286,10 +287,21 @@ function appendAIMessage(role, content) {
   const body = document.createElement("div"); body.className = "ai-message-content"; body.textContent = String(content);
   item.append(label,body); box.appendChild(item); box.scrollTop = box.scrollHeight;
 }
+function renderGroqKeySetup() {
+  const showKeyForm = !aiConfigured || editingGroqKey;
+  $("groqKeySetup").hidden = !showKeyForm;
+  $("groqKeySaved").hidden = !aiConfigured || editingGroqKey;
+  $("changeGroqKey").textContent = editingGroqKey ? "Cancel" : "Change key";
+  $("groqApiKeyInput").placeholder = editingGroqKey
+    ? "Paste a replacement Groq API key"
+    : "Paste your Groq API key";
+}
+
 async function refreshAIStatus() {
   try {
     const status = await invoke("get_ai_status");
     aiConfigured = status.configured === true;
+    renderGroqKeySetup();
     $("aiServiceStatus").textContent = aiConfigured ? "Groq ready · " + status.model : "Set up Groq in Local setup";
     $("aiChatInput").disabled = !aiConfigured; $("aiChatSend").disabled = !aiConfigured;
     $("aiChatInput").placeholder = aiConfigured ? "Ask about your PC…" : "Add a Groq key in Local setup";
@@ -327,6 +339,13 @@ $("openGroqKeys").addEventListener("click", async () => {
   try { await invoke("open_groq_keys"); }
   catch(error) { $("localSettingsStatus").textContent = String(error); }
 });
+$("changeGroqKey").addEventListener("click", () => {
+  editingGroqKey = !editingGroqKey;
+  if (!editingGroqKey) $("groqApiKeyInput").value = "";
+  renderGroqKeySetup();
+  if (editingGroqKey) $("groqApiKeyInput").focus();
+  syncWindowHeight();
+});
 $("saveLocalSettings").addEventListener("click", async () => {
   const key = $("groqApiKeyInput").value.trim();
   const url = $("lhmUrlInput").value.trim();
@@ -335,9 +354,13 @@ $("saveLocalSettings").addEventListener("click", async () => {
   $("localSettingsStatus").textContent = "Saving settings locally…";
   try {
     await invoke("save_settings",{groqApiKey:key || null,lhmUrl:url || null});
-    $("groqApiKeyInput").value = "";
-    $("localSettingsStatus").textContent = "Saved in your Windows user profile. Groq and LHM settings are active.";
+    if (key) {
+      $("groqApiKeyInput").value = "";
+      editingGroqKey = false;
+    }
+    $("localSettingsStatus").textContent = "Saved in your Windows user profile. Your Groq key is not shown again.";
     await refreshAIStatus(); await refreshSnapshot();
+    syncWindowHeight();
   } catch(error) { $("localSettingsStatus").textContent = String(error); }
   finally { button.disabled = false; }
 });
