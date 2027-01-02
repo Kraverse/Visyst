@@ -28,7 +28,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "category": "Utility",
     "shortDescription": "Lightweight system monitor and AI performance assistant",
     "longDescription": "A native Windows system monitor with hardware telemetry, approval-based process optimization, local history and an optional Groq assistant.",
@@ -40,6 +42,9 @@
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
       }
-    }
+    },
+    "icon": [
+      "icons/icon.ico"
+    ]
   }
 }
