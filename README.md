@@ -30,11 +30,13 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 1. Open the [Visyst GitHub Actions runs](https://github.com/Kraverse/Visyst/actions/workflows/windows-packaging.yml).
 2. Open the latest successful run on the `main` branch.
 3. In **Artifacts**, download `Visyst-Windows-Installer`.
-4. Extract the ZIP and run `Visyst-Setup-0.1.0.exe`.
+4. Extract the ZIP and run `Visyst-Setup-0.1.1.exe`.
 
 The installer creates Start Menu and desktop shortcuts. The telemetry Python runtime is bundled; Python does not need to be installed separately. LibreHardwareMonitor remains an optional external sensor provider and must be running with its Remote Web Server enabled for those extra sensors.
 
-For the installed app, create `%APPDATA%\\Visyst\\.env` and add your own settings (see `.env.example`): `GROQ_API_KEY`, optional `VISYST_GROQ_MODEL`, and `VISYST_LHM_URL`. Do not put secrets in the installation directory or commit them. Restart Visyst after editing the file.
+For the installed app, open **Insights → Ask Visyst → Local setup**. Paste your Groq API key, keep or adjust the LibreHardwareMonitor JSON URL, then choose **Save locally & restart Visyst**. The key is saved in the current Windows user's Visyst configuration folder; it is not bundled into the installer or stored in renderer browser storage. Never commit or share your key.
+
+For CPU/GPU temperatures and fan RPM, start LibreHardwareMonitor, open **Options → Remote Web Server**, enable the server, and use its JSON URL (normally \`http://localhost:8085/data.json\`). Windows GPU performance counters are used as a fallback for GPU utilization and shared-memory use when the driver exposes them. On Intel integrated graphics, GPU memory is shared system RAM, not dedicated VRAM. Temperature sensors are hardware/driver-dependent; unavailable temperatures remain marked unavailable rather than estimated.
 
 ## Setup and run (development)
 
