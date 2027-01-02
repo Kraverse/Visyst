@@ -2,7 +2,7 @@ name: Visyst Lite — Rust tests and Windows installer
 
 on:
   push:
-    branches: ["visyst-lite"]
+    branches: ["visyst-lite", "visyst-lite-ui"]
     paths:
       - "src-tauri/**"
       - "src/renderer/**"
