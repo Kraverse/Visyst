@@ -312,6 +312,16 @@ Visyst Lite does not expose these local HTTP/WebSocket endpoints because its app
 
 ---
 
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. It explains the separate `main` and `visyst-lite` workflows, build and test commands, and the project's safety expectations.
+
+- Report reproducible problems with the [bug report template](https://github.com/Kraverse/Visyst/issues/new?template=bug_report.md).
+- Suggest improvements with the [feature request template](https://github.com/Kraverse/Visyst/issues/new?template=feature_request.md).
+- Read the [Code of Conduct](CODE_OF_CONDUCT.md) before participating.
+
+The repository is currently unlicensed. Please read the license-status note in `CONTRIBUTING.md` before preparing a code contribution.
+
 ## Screenshots
 
 Place application screenshots in an `assets/` directory. Add them to this README using standard GitHub Markdown, for example:
