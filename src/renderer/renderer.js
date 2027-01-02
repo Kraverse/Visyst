@@ -55,9 +55,15 @@ function renderMetrics(tick) {
     const available = isValidMetric(rawValue);
     const value = available ? Number(rawValue) : null;
     const color = metricColor(value, metric.suffix === "°C");
+    const gpuMemoryUsed = metric.id === "gpuMemory" ? tick?.gpu?.[0]?.gpu_memory_used_mb : null;
+    const hasGpuMemoryUsage = isValidMetric(gpuMemoryUsed);
     const displayValue = available
       ? value.toFixed(0) + (metric.suffix || "%")
-      : missingMetricLabel(metric, tick);
+      : (metric.id === "gpuMemory" && hasGpuMemoryUsage
+          ? (Number(gpuMemoryUsed) >= 1024
+              ? (Number(gpuMemoryUsed) / 1024).toFixed(1) + " GB"
+              : Number(gpuMemoryUsed).toFixed(0) + " MB")
+          : missingMetricLabel(metric, tick));
     const title = metric.id === "gpuMemory" && tick?.gpu?.[0]?.gpu_memory_type === "shared"
       ? "Shared system memory used by the Intel integrated GPU. This is not dedicated VRAM."
       : metric.title;

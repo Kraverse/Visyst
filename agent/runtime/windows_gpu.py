@@ -111,7 +111,7 @@ def normalize_counter_samples(samples: Any) -> Dict[str, Any]:
             totals[engine] = totals.get(engine, 0.0) + value
         elif kind == "shared_usage":
             row["gpu_memory_type"] = "shared"
-            row["gpu_memory_used_mb"] = value / _MIB
+            row["gpu_memory_shared_used_mb"] = value / _MIB
         elif kind == "shared_limit":
             row["gpu_memory_type"] = "shared"
             row["gpu_memory_total_mb"] = value / _MIB
