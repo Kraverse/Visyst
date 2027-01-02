@@ -336,7 +336,7 @@ function renderCoolingStatus(tick) {
   const lhmAvailable = tick?.sources?.lhm_available === true;
   sensorNode.textContent = fans.length
     ? fans.length + " detected"
-    : (lhmAvailable ? "No RPM sensor exposed" : "LHM offline");
+    : (lhmAvailable ? "No RPM sensor exposed" : "Not reported (LHM offline)");
 
   const noteNode = document.getElementById("coolingNote");
   if (noteNode) {
