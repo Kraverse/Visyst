@@ -56,22 +56,22 @@ function renderMetrics(tick) {
     const value = available ? Number(rawValue) : null;
     const color = metricColor(value, metric.suffix === "°C");
     const displayValue = available
-      ? \`${value.toFixed(0)}${metric.suffix || "%"}\`
+      ? value.toFixed(0) + (metric.suffix || "%")
       : missingMetricLabel(metric, tick);
     const title = metric.id === "gpuMemory" && tick?.gpu?.[0]?.gpu_memory_type === "shared"
       ? "Shared system memory used by the Intel integrated GPU. This is not dedicated VRAM."
       : metric.title;
 
-    return \`
-      <div class="metric" title="${title}">
-        ${ring(value, color)}
-        <div class="metric-text">
-          <span class="metric-value">${displayValue}<\/span>
-          <span class="metric-label">${metric.label}<\/span>
-        </div>
-      </div>\`;
+    return '<div class="metric" title="' + title + '">' +
+      ring(value, color) +
+      '<div class="metric-text">' +
+        '<span class="metric-value">' + displayValue + '</span>' +
+        '<span class="metric-label">' + metric.label + '</span>' +
+      '</div>' +
+    '</div>';
   }).join("");
 }
+
 function formatRate(kbps) {
   if (!isValidMetric(kbps)) return "—";
   const value = Number(kbps);

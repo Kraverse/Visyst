@@ -1,7 +1,7 @@
 {
   "name": "visyst",
   "productName": "Visyst",
-  "version": "0.1.1,
+  "version": "0.1.1",
   "description": "Visyst — System Vigilance. A floating desktop performance monitor.",
   "main": "src/main/main.js",
   "private": true,
