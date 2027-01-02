@@ -40,13 +40,15 @@ struct Collector {
 
 impl Collector {
     fn new() -> Self {
-        let mut system = System::new_all();
+        let mut system = System::new_all().expect("Windows system telemetry initialization failed");
         system.refresh_cpu_usage();
+        let networks = Networks::new_with_refreshed_list()
+            .expect("Windows network telemetry initialization failed");
         Self {
             system,
             last_process_refresh: Instant::now() - Duration::from_secs(10),
             cached_processes: Vec::new(),
-            networks: Networks::new_with_refreshed_list(),
+            networks,
             previous_network: None,
             issue_since: HashMap::new(),
             gpu_cache: None,
@@ -84,20 +86,23 @@ impl Collector {
         let total_ram = self.system.total_memory() as f64 / 1_048_576.0;
         let used_ram = self.system.used_memory() as f64 / 1_048_576.0;
         let used_pct = if total_ram > 0.0 { used_ram / total_ram * 100.0 } else { 0.0 };
-        let disks = Disks::new_with_refreshed_list();
-        let partitions: Vec<Value> = disks.iter().map(|disk| {
-            let total = disk.total_space() as f64 / 1_073_741_824.0;
-            let free = disk.available_space() as f64 / 1_073_741_824.0;
-            let used = (total - free).max(0.0);
-            json!({
-                "device": disk.name().to_string_lossy(),
-                "mountpoint": disk.mount_point().to_string_lossy(),
-                "total_gb": round1(total),
-                "used_gb": round1(used),
-                "free_gb": round1(free),
-                "used_pct": if total > 0.0 { round1(used / total * 100.0) } else { Value::Null }
+        let partitions: Vec<Value> = Disks::new_with_refreshed_list()
+            .map(|disks| {
+                disks.iter().map(|disk| {
+                    let total = disk.total_space() as f64 / 1_073_741_824.0;
+                    let free = disk.available_space() as f64 / 1_073_741_824.0;
+                    let used = (total - free).max(0.0);
+                    json!({
+                        "device": disk.name().to_string_lossy(),
+                        "mountpoint": disk.mount_point().to_string_lossy(),
+                        "total_gb": round1(total),
+                        "used_gb": round1(used),
+                        "free_gb": round1(free),
+                        "used_pct": if total > 0.0 { round1(used / total * 100.0) } else { Value::Null }
+                    })
+                }).collect()
             })
-        }).collect();
+            .unwrap_or_default();
 
         let cpus = self.system.cpus();
         let logical = cpus.len();
@@ -584,7 +589,8 @@ fn is_protected(name: &str) -> bool {
 }
 
 fn current_process_identity(pid: u32) -> Result<(String,u64), String> {
-    let mut system = System::new_all();
+    let mut system = System::new_all()
+        .map_err(|error| format!("Could not initialize process inspection: {error}"))?;
     system.refresh_processes(ProcessesToUpdate::All, true);
     let process = system.process(Pid::from_u32(pid)).ok_or("Process is no longer running.")?;
     Ok((process.name().to_string_lossy().to_string(), process.start_time()))
@@ -708,7 +714,11 @@ $count
     let conn = open_database(&db)?;
     conn.execute(
         "INSERT INTO actions(action_id,pid,process_name,action,status,previous_priority,start_time,created_at,before_cpu,before_ram,restorable) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
-        params![action_id, proposal.pid, proposal.name, proposal.action, status, if proposal.action=="lower_priority" {Some(previous_priority)} else {None}, proposal.start_time, now_seconds(), before_cpu, before_ram, if proposal.action=="lower_priority" {1} else {0}]
+        params![action_id, proposal.pid, proposal.name, proposal.action, status,
+            if proposal.action=="lower_priority" {Some(previous_priority)} else {None},
+            i64::try_from(proposal.start_time).unwrap_or(i64::MAX),
+            i64::try_from(now_seconds()).unwrap_or(i64::MAX),
+            before_cpu, before_ram, if proposal.action=="lower_priority" {1} else {0}]
     ).map_err(|e| e.to_string())?;
 
     if proposal.action == "lower_priority" {
@@ -770,7 +780,7 @@ fn get_history(app: AppHandle) -> Result<Value, String> {
             "process_name":row.get::<_,String>(2)?,
             "action":row.get::<_,String>(3)?,
             "status":row.get::<_,String>(4)?,
-            "created_at":row.get::<_,u64>(5)?,
+            "created_at":row.get::<_,i64>(5)?.max(0) as u64,
             "before_cpu":row.get::<_,Option<f64>>(6)?,
             "before_ram":row.get::<_,Option<f64>>(7)?,
             "after_cpu":row.get::<_,Option<f64>>(8)?,
@@ -788,13 +798,14 @@ fn get_history(app: AppHandle) -> Result<Value, String> {
 fn restore_action(app: AppHandle, action_id: String) -> Result<Value, String> {
     let path = database_path(&app)?;
     let conn = open_database(&path)?;
-    let row: (u32,String,u64,Option<String>,i64) = conn.query_row(
+    let row: (u32,String,i64,Option<String>,i64) = conn.query_row(
         "SELECT pid,process_name,start_time,previous_priority,restorable FROM actions WHERE action_id=?1",
         params![action_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?,r.get(4)?))
     ).map_err(|e| e.to_string())?;
     if row.4 != 1 { return Err("This action cannot be restored.".into()); }
+    let stored_start_time = u64::try_from(row.2).map_err(|_| "Stored process start time is invalid.")?;
     let (name,start) = current_process_identity(row.0)?;
-    if !name.eq_ignore_ascii_case(&row.1) || start != row.2 { return Err("The process is no longer the same instance; restore was refused.".into()); }
+    if !name.eq_ignore_ascii_case(&row.1) || start != stored_start_time { return Err("The process is no longer the same instance; restore was refused.".into()); }
     let _ = verify_owner_and_priority(row.0)?;
     let previous = row.3.ok_or("Previous priority was not recorded.")?;
     let allowed = ["Idle","BelowNormal","Normal","AboveNormal","High","RealTime"];
