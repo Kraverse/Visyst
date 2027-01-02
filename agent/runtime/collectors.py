@@ -17,6 +17,7 @@ import psutil
 
 import gpu_nvml
 import lhm_client
+import windows_gpu
 
 logger = logging.getLogger("visyst.collectors")
 _RUNTIME_PROCESS = psutil.Process()
@@ -323,31 +324,66 @@ def get_ram_info(warnings: List[str]) -> Dict[str, Any]:
 
 def get_gpu_info(warnings: List[str], lhm_sensors: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
     status = gpu_nvml.nvml_status()
-    nvidia_gpus: List[Dict[str, Any]] = []
+    gpus: List[Dict[str, Any]] = []
     if status["available"]:
-        nvidia_gpus = _safe(gpu_nvml.list_gpus, warnings=warnings, label="nvml_list_gpus") or []
+        gpus = _safe(gpu_nvml.list_gpus, warnings=warnings, label="nvml_list_gpus") or []
     elif status.get("error"):
         warnings.append(f"NVML unavailable (no NVIDIA GPU or driver/NVML missing): {status['error']}")
 
-    # Generic LHM mapping provides telemetry for AMD/Intel adapters and can
-    # supplement fields that NVML cannot read on some NVIDIA devices.
+    # LibreHardwareMonitor covers Intel/AMD sensors and supplements NVIDIA.
     lhm_gpus = _build_lhm_gpu_info(lhm_sensors)
     for lhm_gpu in lhm_gpus:
         candidate = str(lhm_gpu.get("name") or "").lower()
         matched = None
-        for gpu in nvidia_gpus:
+        for gpu in gpus:
             nv_name = str(gpu.get("name") or "").lower()
-            if (candidate == "gpu" and len(nvidia_gpus) == 1) or (candidate != "gpu" and (candidate in nv_name or nv_name in candidate)):
+            if (candidate == "gpu" and len(gpus) == 1) or (
+                candidate != "gpu" and (candidate in nv_name or nv_name in candidate)
+            ):
                 matched = gpu
                 break
         if matched is None:
-            nvidia_gpus.append({"index": len(nvidia_gpus), **lhm_gpu})
+            gpus.append({"index": len(gpus), **lhm_gpu})
             continue
-        for key in ("gpu_utilization_pct", "vram_total_mb", "vram_used_mb", "vram_free_mb", "vram_utilization_pct", "gpu_memory_type", "gpu_memory_total_mb", "gpu_memory_used_mb", "gpu_memory_free_mb", "gpu_memory_utilization_pct", "temperature_c", "clock_graphics_mhz", "clock_memory_mhz", "power_draw_w", "fan_rpm"):
+        for key in (
+            "gpu_utilization_pct", "vram_total_mb", "vram_used_mb", "vram_free_mb",
+            "vram_utilization_pct", "gpu_memory_type", "gpu_memory_total_mb",
+            "gpu_memory_used_mb", "gpu_memory_free_mb", "gpu_memory_utilization_pct",
+            "temperature_c", "clock_graphics_mhz", "clock_memory_mhz",
+            "power_draw_w", "fan_rpm",
+        ):
             if matched.get(key) is None and lhm_gpu.get(key) is not None:
                 matched[key] = lhm_gpu[key]
         matched["lhm_sensors"] = lhm_gpu.get("sensors", [])
-    return nvidia_gpus
+        matched["telemetry_sources"] = list(dict.fromkeys(
+            [*(matched.get("telemetry_sources") or [matched.get("source")]), "LibreHardwareMonitor"]
+        ))
+
+    # Windows GPU Engine + Adapter Memory counters provide a fallback for
+    # supported Intel/AMD integrated graphics when NVML is not applicable
+    # and LHM is unavailable. Shared memory is never labelled as dedicated VRAM.
+    windows_result = _safe(windows_gpu.collect_metrics, warnings=warnings, label="windows_gpu_counters") or {}
+    windows_rows = windows_result.get("gpus", []) if isinstance(windows_result, dict) else []
+    for windows_row in windows_rows:
+        matched = gpus[0] if len(gpus) == 1 and len(windows_rows) == 1 else None
+        if matched is None:
+            row = {"index": len(gpus), **windows_row}
+            row["telemetry_sources"] = ["Windows GPU Performance Counters"]
+            gpus.append(row)
+            continue
+
+        for key in (
+            "gpu_utilization_pct", "gpu_memory_type", "gpu_memory_total_mb",
+            "gpu_memory_used_mb", "gpu_memory_free_mb", "gpu_memory_utilization_pct",
+        ):
+            if matched.get(key) is None and windows_row.get(key) is not None:
+                matched[key] = windows_row[key]
+        matched["windows_gpu_counters_available"] = True
+        matched["telemetry_sources"] = list(dict.fromkeys(
+            [*(matched.get("telemetry_sources") or [matched.get("source")]), "Windows GPU Performance Counters"]
+        ))
+
+    return gpus
 
 
 # Temperatures ---------------------------------------------------------------

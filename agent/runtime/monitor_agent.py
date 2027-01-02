@@ -70,6 +70,8 @@ def build_tick(
             "nvml_available": gpu_nvml.nvml_status()["available"],
             "lhm_available": lhm_sensors is not None,
             "lhm_gpu_count": sum(1 for gpu in gpus if gpu.get("source") == "LibreHardwareMonitor"),
+            "lhm_sensor_count": len(lhm_sensors or []),
+            "windows_gpu_counters_available": any(gpu.get("windows_gpu_counters_available") for gpu in gpus),
         },
         "warnings": warnings,
     }
