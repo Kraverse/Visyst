@@ -33,7 +33,8 @@ $records = @()
 $queries = @(
   @{ Kind = 'engine'; Path = '\GPU Engine(*)\Utilization Percentage' },
   @{ Kind = 'shared_usage'; Path = '\GPU Adapter Memory(*)\Shared Usage' },
-  @{ Kind = 'shared_limit'; Path = '\GPU Adapter Memory(*)\Shared Limit' }
+  @{ Kind = 'dedicated_usage'; Path = '\GPU Adapter Memory(*)\Dedicated Usage' },
+  @{ Kind = 'committed'; Path = '\GPU Adapter Memory(*)\Total Committed' }
 )
 foreach ($query in $queries) {
   try {
@@ -101,6 +102,8 @@ def normalize_counter_samples(samples: Any) -> Dict[str, Any]:
             "gpu_memory_used_mb": None,
             "gpu_memory_free_mb": None,
             "gpu_memory_utilization_pct": None,
+            "gpu_memory_shared_used_mb": None,
+            "gpu_memory_dedicated_used_mb": None,
             "_engine_totals": {},
         })
 
@@ -110,33 +113,40 @@ def normalize_counter_samples(samples: Any) -> Dict[str, Any]:
             totals = row["_engine_totals"]
             totals[engine] = totals.get(engine, 0.0) + value
         elif kind == "shared_usage":
-            row["gpu_memory_type"] = "shared"
             row["gpu_memory_shared_used_mb"] = value / _MIB
-        elif kind == "shared_limit":
-            row["gpu_memory_type"] = "shared"
-            row["gpu_memory_total_mb"] = value / _MIB
+        elif kind == "dedicated_usage":
+            row["gpu_memory_dedicated_used_mb"] = value / _MIB
+        elif kind == "committed":
+            row["gpu_memory_used_mb"] = value / _MIB
 
     output: List[Dict[str, Any]] = []
     for row in adapters.values():
         engine_totals = row.pop("_engine_totals", {})
         if engine_totals:
-            # Prefer the 3D engine. If it is absent, report the busiest engine
-            # type. Do not sum unlike engines into a misleading percentage.
-            measured = engine_totals.get("3d")
-            if measured is None:
-                measured = max(engine_totals.values())
+            # Windows represents overall GPU load using its busiest engine.
+            measured = max(engine_totals.values())
             row["gpu_utilization_pct"] = round(min(max(measured, 0.0), 100.0), 1)
 
-        total = row.get("gpu_memory_total_mb")
-        used = row.get("gpu_memory_used_mb")
-        if total is not None and total > 0:
-            row["gpu_memory_free_mb"] = max(total - used, 0.0) if used is not None else None
-            if used is not None:
-                row["gpu_memory_utilization_pct"] = round(
-                    min(max(used / total * 100.0, 0.0), 100.0), 1
-                )
+        committed = row.get("gpu_memory_used_mb")
+        shared = row.get("gpu_memory_shared_used_mb")
+        dedicated = row.get("gpu_memory_dedicated_used_mb")
+        if committed is None:
+            if shared is not None and dedicated is not None:
+                committed = shared + dedicated
+            elif shared is not None:
+                committed = shared
+            elif dedicated is not None:
+                committed = dedicated
+        row["gpu_memory_used_mb"] = committed
 
-        if row.get("gpu_utilization_pct") is not None or row.get("gpu_memory_utilization_pct") is not None:
+        if shared is not None and (dedicated is None or dedicated == 0):
+            row["gpu_memory_type"] = "shared"
+        elif shared is not None and dedicated is not None and dedicated > 0:
+            row["gpu_memory_type"] = "mixed"
+        elif dedicated is not None:
+            row["gpu_memory_type"] = "dedicated"
+
+        if row.get("gpu_utilization_pct") is not None or row.get("gpu_memory_used_mb") is not None:
             row["windows_gpu_counters_available"] = True
             row["index"] = len(output)
             output.append(row)
