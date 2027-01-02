@@ -8,7 +8,7 @@
   "scripts": {
     "start": "electron .",
     "lint:html": "echo \"No HTML linter configured yet\" && exit 0",
-    "dist:win": "npx --yes electron-builder@26 --win nsis --x64"
+    "dist:win": "npx --yes electron-builder@26 --win nsis --x64 --publish never"
   },
   "devDependencies": {
     "electron": "^33.0.0"

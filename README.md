@@ -12,6 +12,7 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - **Phase 6 complete:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
 - **Phase 7 implemented:** Persistent local SQLite action history, 15-second before/after telemetry verification, and a measured Visyst runtime overhead indicator. Full process scans are cached and refreshed every 10 seconds by default.
 - **Phase 8 implemented:** Windows NSIS installer workflow with a bundled PyInstaller telemetry runtime and per-user configuration.
+- **Release status:** The Windows installer is built and uploaded automatically by a successful push-to-main workflow. The packaged application still needs a final installation test on a separate Windows environment before calling the release fully verified.
 
 ## Stack
 
@@ -24,32 +25,37 @@ A compact Windows desktop system monitor with a floating Electron dashboard and 
 - Groq Chat Completions API, invoked only on demand
 - Approval-gated Windows process actions
 
-## Install the Windows release
+## Install the Windows build
 
-Run the `Visyst-Setup-0.1.0.exe` installer from the successful **Windows packaging** GitHub Actions artifact. The installer creates Start Menu and desktop shortcuts. The telemetry Python runtime is bundled; Python does not need to be installed separately. LibreHardwareMonitor remains an optional external sensor provider and must be running with its Remote Web Server enabled for those extra sensors.
+1. Open the [Visyst GitHub Actions runs](https://github.com/Kraverse/Visyst/actions/workflows/windows-packaging.yml).
+2. Open the latest successful run on the `main` branch.
+3. In **Artifacts**, download `Visyst-Windows-Installer`.
+4. Extract the ZIP and run `Visyst-Setup-0.1.0.exe`.
+
+The installer creates Start Menu and desktop shortcuts. The telemetry Python runtime is bundled; Python does not need to be installed separately. LibreHardwareMonitor remains an optional external sensor provider and must be running with its Remote Web Server enabled for those extra sensors.
 
 For the installed app, create `%APPDATA%\\Visyst\\.env` and add your own settings (see `.env.example`): `GROQ_API_KEY`, optional `VISYST_GROQ_MODEL`, and `VISYST_LHM_URL`. Do not put secrets in the installation directory or commit them. Restart Visyst after editing the file.
 
 ## Setup and run (development)
 
-Requires Node.js 18+ and Python 3.9+.
+Requires Node.js 22.12+ and Python 3.9+.
 
 ~~~powershell
 npm install
-Set-Location .\agent\runtime
+Set-Location .\\agent\\runtime
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install --upgrade pip
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pytest -q
-Set-Location ..\..
+.\\.venv\\Scripts\\python.exe -m pip install --upgrade pip
+.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
+.\\.venv\\Scripts\\python.exe -m pytest -q
+Set-Location ..\\..
 ~~~
 
-Copy `.env.example` to `.env` in the repository root and add your own Groq API key. Do not commit `.env`.
+Copy `.env.example` to `.env` in the repository root and add your Groq API key. Do not commit `.env`.
 
 Start LibreHardwareMonitor with its Remote Web Server enabled, then run:
 
 ~~~powershell
-$env:VISYST_LHM_URL = "http://192.168.0.105:8085/data.json"
+$env:VISYST_LHM_URL = "http://127.0.0.1:8085/data.json"
 npm start
 ~~~
 
@@ -80,17 +86,19 @@ Missing sensors remain unavailable, never zero or fabricated. Intel integrated g
 
 ## Roadmap
 
-1. Desktop app foundation
-2. Local monitoring agent
-3. Live dashboard integration
-4. Performance intelligence and bottleneck detection
-5. Groq AI assistant
-6. Approval-based agentic optimization
+1. Desktop app foundation — implemented
+2. Local monitoring agent — implemented
+3. Live dashboard integration — implemented
+4. Performance intelligence and bottleneck detection — implemented
+5. Groq AI assistant — implemented
+6. Approval-based agentic optimization — implemented
 7. Before/after verification and persistent action history — implemented
-8. Windows packaging and release — implemented; installer artifact still requires a successful Windows Actions run and clean-machine verification
+8. Windows packaging and artifact publication — automated; clean-machine installation verification remains
 
 Each successful action is followed by a telemetry snapshot after 15 seconds. The UI reports measured CPU/RAM/temperature/GPU differences when available; concurrent workload changes mean the comparison does not prove the action caused the differences.
 
-## License
+## Release notes
 
-No license has been added yet. The current Windows installer is unsigned; Windows SmartScreen may show an unknown-publisher warning until a code-signing certificate is configured.
+- The Windows installer is currently unsigned; Windows SmartScreen may show an unknown-publisher warning until a code-signing certificate is configured.
+- No open-source license has been selected yet. The repository remains marked `UNLICENSED`.
+
