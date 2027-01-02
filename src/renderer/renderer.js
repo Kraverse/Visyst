@@ -260,8 +260,15 @@ async function refreshOptimizationHistory() {
     (result.history || []).slice(0,5).forEach(item => {
       const row = document.createElement("div"); row.className = "optimization-history-row";
       const label = document.createElement("span");
+      const changes = [];
+      if (safeNumber(item.before_cpu) && safeNumber(item.after_cpu)) {
+        changes.push("CPU " + formatNumber(item.before_cpu,1) + "→" + formatNumber(item.after_cpu,1) + "%");
+      }
+      if (safeNumber(item.before_ram) && safeNumber(item.after_ram)) {
+        changes.push("RAM " + formatNumber(item.before_ram,1) + "→" + formatNumber(item.after_ram,1) + "%");
+      }
       label.textContent = item.process_name + " · " + item.action.replaceAll("_"," ") + " · " + item.status +
-        (item.verification_status === "captured" ? " · before/after captured" : "");
+        (item.verification_status === "captured" && changes.length ? " · " + changes.join(" · ") : " · verification " + (item.verification_status || "pending"));
       row.appendChild(label);
       if (item.restorable) row.appendChild(makeButton("Restore", () => restoreOptimization(item.action_id,row),"optimization-button subtle"));
       container.appendChild(row);

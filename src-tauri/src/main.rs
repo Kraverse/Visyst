@@ -603,8 +603,10 @@ fn validate_sample(state: &AppState, pid: u32) -> Result<(String,u64,f64,f64), S
     let (current_name,current_start) = current_process_identity(pid)?;
     if !current_name.eq_ignore_ascii_case(&name) || current_start != start_time { return Err("The process changed since it was sampled. Refresh and try again.".into()); }
     let _owner_priority = verify_owner_and_priority(pid)?;
-    let cpu = sampled["cpu_pct"].as_f64().unwrap_or(0.0);
-    let ram = sampled["memory_mb"].as_f64().unwrap_or(0.0);
+    // Store system-wide metrics for before/after verification; never compare
+    // per-process MB/CPU samples with whole-system percentages.
+    let cpu = latest["cpu"]["total_usage_pct"].as_f64().unwrap_or(0.0);
+    let ram = latest["ram"]["used_pct"].as_f64().unwrap_or(0.0);
     Ok((name,start_time,cpu,ram))
 }
 
@@ -733,7 +735,7 @@ fn open_database(path: &PathBuf) -> Result<Connection, String> {
 fn get_history(app: AppHandle) -> Result<Value, String> {
     let path = database_path(&app)?;
     let conn = open_database(&path)?;
-    let mut stmt = conn.prepare("SELECT action_id,pid,process_name,action,status,created_at,after_cpu,after_ram,verification_status,restorable FROM actions ORDER BY created_at DESC LIMIT 8").map_err(|e| e.to_string())?;
+    let mut stmt = conn.prepare("SELECT action_id,pid,process_name,action,status,created_at,before_cpu,before_ram,after_cpu,after_ram,verification_status,restorable FROM actions ORDER BY created_at DESC LIMIT 8").map_err(|e| e.to_string())?;
     let rows = stmt.query_map([], |row| {
         Ok(json!({
             "action_id":row.get::<_,String>(0)?,
@@ -742,10 +744,12 @@ fn get_history(app: AppHandle) -> Result<Value, String> {
             "action":row.get::<_,String>(3)?,
             "status":row.get::<_,String>(4)?,
             "created_at":row.get::<_,u64>(5)?,
-            "after_cpu":row.get::<_,Option<f64>>(6)?,
-            "after_ram":row.get::<_,Option<f64>>(7)?,
-            "verification_status":row.get::<_,Option<String>>(8)?,
-            "restorable":row.get::<_,i64>(9)? == 1
+            "before_cpu":row.get::<_,Option<f64>>(6)?,
+            "before_ram":row.get::<_,Option<f64>>(7)?,
+            "after_cpu":row.get::<_,Option<f64>>(8)?,
+            "after_ram":row.get::<_,Option<f64>>(9)?,
+            "verification_status":row.get::<_,Option<String>>(10)?,
+            "restorable":row.get::<_,i64>(11)? == 1
         }))
     }).map_err(|e| e.to_string())?;
     let mut history=Vec::new();
