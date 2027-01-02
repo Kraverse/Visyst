@@ -131,15 +131,24 @@
           
           <section class="ai-settings" aria-label="Local Visyst settings">
             <div class="ai-settings-title">Local setup</div>
-            <label class="ai-settings-label" for="groqApiKeyInput">Groq API key</label>
-            <div class="ai-settings-key-row">
-              <input class="ai-settings-input" id="groqApiKeyInput" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key" />
-              <button class="ai-settings-link" id="openGroqKeys" type="button">Get key</button>
+            <div id="groqKeySetup">
+              <label class="ai-settings-label" for="groqApiKeyInput">Groq API key</label>
+              <div class="ai-settings-key-row">
+                <input class="ai-settings-input" id="groqApiKeyInput" type="password" maxlength="512" autocomplete="off" spellcheck="false" placeholder="Paste your Groq API key" />
+                <button class="ai-settings-link" id="openGroqKeys" type="button">Get key</button>
+              </div>
             </div>
-            <label class="ai-settings-label" for="lhmUrlInput">LibreHardwareMonitor JSON URL</label>
-            <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://localhost:8085/data.json" placeholder="http://localhost:8085/data.json" />
+            <div class="ai-settings-saved" id="groqKeySaved" hidden>
+              <span>Groq API key saved locally.</span>
+              <button class="ai-settings-link" id="changeGroqKey" type="button">Change key</button>
+            </div>
+            <details class="ai-settings-hardware">
+              <summary>Hardware sensor settings</summary>
+              <label class="ai-settings-label" for="lhmUrlInput">LibreHardwareMonitor JSON URL</label>
+              <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://localhost:8085/data.json" placeholder="http://localhost:8085/data.json" />
+            </details>
             <button class="ai-settings-save" id="saveLocalSettings" type="button">Save settings</button>
-            <p class="ai-settings-status" id="localSettingsStatus">Your key stays in this Windows user profile. It is never stored in the app installation folder.</p>
+            <p class="ai-settings-status" id="localSettingsStatus">Your Groq key stays in this Windows user profile. It is never stored in the app installation folder.</p>
           </section>
           <div class="ai-chat-messages" id="aiChatMessages" role="log" aria-live="polite">
             <div class="ai-chat-placeholder">Ask about your current metrics, performance warnings, or sampled processes.</div>
