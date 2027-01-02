@@ -1,16 +1,17 @@
 const metricDefinitions = [
-  { label: "CPU", read: (tick) => tick.cpu?.total_usage_pct },
-  { label: "GPU", read: (tick) => tick.gpu?.[0]?.gpu_utilization_pct },
-  { label: "RAM", read: (tick) => tick.ram?.used_pct },
-  { label: "GPU MEM", read: (tick) => tick.gpu?.[0]?.gpu_memory_utilization_pct },
-  { label: "Disk", read: (tick) => tick.storage?.partitions?.[0]?.used_pct },
-  {
-    label: "Temp",
-    suffix: "°C",
-    read: (tick) => tick.temperatures_c?.cpu_package ?? tick.cpu?.temperature_c,
-  },
+  { id: "cpu", label: "CPU", read: (tick) => tick.cpu?.total_usage_pct, title: "CPU utilization." },
+  { id: "gpu", label: "GPU", read: (tick) => tick.gpu?.[0]?.gpu_utilization_pct, title: "GPU engine utilization. Windows GPU counters are a fallback when supported." },
+  { id: "ram", label: "RAM", read: (tick) => tick.ram?.used_pct, title: "System RAM usage." },
+  { id: "gpuMemory", label: "GPU MEM", read: (tick) => tick.gpu?.[0]?.gpu_memory_utilization_pct, title: "GPU memory use. Intel integrated graphics use shared system RAM, not dedicated VRAM." },
+  { id: "disk", label: "Disk", read: (tick) => tick.storage?.partitions?.[0]?.used_pct, title: "Usage of the first reported storage partition." },
+  { id: "temperature", label: "CPU TEMP", suffix: "°C", read: (tick) => tick.temperatures_c?.cpu_package ?? tick.cpu?.temperature_c, title: "CPU package temperature. Requires a real hardware sensor exposed by the driver or LibreHardwareMonitor." },
 ];
 
+function missingMetricLabel(metric, tick) {
+  if (!tick) return "—";
+  if (metric.id === "temperature" && tick.sources?.lhm_available !== true) return "LHM OFF";
+  return "N/A";
+}
 function isValidMetric(value) {
   return value !== null && value !== undefined && Number.isFinite(Number(value));
 }
@@ -55,20 +56,22 @@ function renderMetrics(tick) {
     const value = available ? Number(rawValue) : null;
     const color = metricColor(value, metric.suffix === "°C");
     const displayValue = available
-      ? `${value.toFixed(0)}${metric.suffix || "%"}`
-      : "—";
+      ? \`${value.toFixed(0)}${metric.suffix || "%"}\`
+      : missingMetricLabel(metric, tick);
+    const title = metric.id === "gpuMemory" && tick?.gpu?.[0]?.gpu_memory_type === "shared"
+      ? "Shared system memory used by the Intel integrated GPU. This is not dedicated VRAM."
+      : metric.title;
 
-    return `
-      <div class="metric">
+    return \`
+      <div class="metric" title="${title}">
         ${ring(value, color)}
         <div class="metric-text">
-          <span class="metric-value">${displayValue}</span>
-          <span class="metric-label">${metric.label}</span>
+          <span class="metric-value">${displayValue}<\/span>
+          <span class="metric-label">${metric.label}<\/span>
         </div>
-      </div>`;
+      </div>\`;
   }).join("");
 }
-
 function formatRate(kbps) {
   if (!isValidMetric(kbps)) return "—";
   const value = Number(kbps);
@@ -119,6 +122,7 @@ function renderTelemetry(tick) {
   renderInsights(tick.intelligence);
   renderProcessActions(tick.top_processes);
   renderRuntimeOverhead(tick.runtime_overhead);
+  renderSensorStatus(tick);
 }
 
 // ---------------------------------------------------------------------
@@ -295,6 +299,20 @@ tabAI.addEventListener("click", () => {
   panelFan.style.display = "none";
 });
 
+function renderSensorStatus(tick) {
+  const node = document.getElementById("sensorStatus");
+  if (!node) return;
+  const lhm = tick?.sources?.lhm_available === true;
+  const windowsGpu = tick?.sources?.windows_gpu_counters_available === true;
+  const hasGpu = Array.isArray(tick?.gpu) && tick.gpu.length > 0;
+  const parts = [];
+  if (windowsGpu) parts.push("GPU: Windows performance counters");
+  else if (hasGpu) parts.push("GPU: hardware provider");
+  else parts.push("GPU counters unavailable");
+  parts.push(lhm ? "LHM connected" : "LHM offline — temperature sensors require LHM");
+  node.textContent = parts.join(" · ");
+}
+
 function renderCoolingStatus(tick) {
   const temperatureNode = document.getElementById("coolingCpuTemp");
   const sensorNode = document.getElementById("coolingFanSensor");
@@ -309,9 +327,21 @@ function renderCoolingStatus(tick) {
   const fans = Array.isArray(tick?.fans) ? tick.fans.filter((fan) =>
     fan && isValidMetric(fan.rpm) && Number(fan.rpm) >= 0
   ) : [];
+  const lhmAvailable = tick?.sources?.lhm_available === true;
   sensorNode.textContent = fans.length
     ? fans.length + " detected"
-    : "Not reported";
+    : (lhmAvailable ? "No RPM sensor exposed" : "LHM offline");
+
+  const noteNode = document.getElementById("coolingNote");
+  if (noteNode) {
+    if (!lhmAvailable) {
+      noteNode.textContent = "Temperature and fan sensors are not connected. Start LibreHardwareMonitor, open Options > Remote Web Server, enable it, then save its JSON URL under Ask Visyst > Local setup.";
+    } else if (!isValidMetric(temperature)) {
+      noteNode.textContent = "LibreHardwareMonitor is connected, but this laptop or driver is not exposing a CPU package temperature sensor. Visyst will not invent a temperature.";
+    } else {
+      noteNode.textContent = "CPU temperature is a read-only hardware sensor. Fan speed control is not exposed by this laptop, so Visyst will not write to firmware or embedded-controller registers.";
+    }
+  }
 
   readingsNode.replaceChildren();
   readingsNode.hidden = fans.length === 0;
@@ -943,6 +973,36 @@ async function refreshOptimizationHistory() {
   }
 }
 
+const groqApiKeyInput = document.getElementById("groqApiKeyInput");
+const lhmUrlInput = document.getElementById("lhmUrlInput");
+const saveLocalSettingsButton = document.getElementById("saveLocalSettings");
+const localSettingsStatus = document.getElementById("localSettingsStatus");
+
+if (saveLocalSettingsButton) {
+  saveLocalSettingsButton.addEventListener("click", async () => {
+    const groqApiKey = groqApiKeyInput ? groqApiKeyInput.value.trim() : "";
+    const lhmUrl = lhmUrlInput ? lhmUrlInput.value.trim() : "";
+    if (!groqApiKey && !lhmUrl) {
+      if (localSettingsStatus) localSettingsStatus.textContent = "Enter a Groq API key or LHM JSON URL first.";
+      return;
+    }
+    if (!window.visyst || typeof window.visyst.saveSettings !== "function") {
+      if (localSettingsStatus) localSettingsStatus.textContent = "Local settings are available only in the installed Visyst desktop app.";
+      return;
+    }
+    saveLocalSettingsButton.disabled = true;
+    if (localSettingsStatus) localSettingsStatus.textContent = "Saving settings to this Windows user profile…";
+    try {
+      await window.visyst.saveSettings({ groqApiKey, lhmUrl });
+      if (groqApiKeyInput) groqApiKeyInput.value = "";
+      if (localSettingsStatus) localSettingsStatus.textContent = "Saved locally. Visyst is restarting to apply Groq and sensor settings.";
+    } catch (error) {
+      if (localSettingsStatus) localSettingsStatus.textContent = error instanceof Error ? error.message : "Could not save local settings.";
+      saveLocalSettingsButton.disabled = false;
+    }
+  });
+}
+
 async function refreshAIStatus() {
   if (!aiChatStatus) return;
   try {
@@ -952,10 +1012,10 @@ async function refreshAIStatus() {
     aiConfigured = status.configured === true;
     aiChatStatus.textContent = aiConfigured
       ? "Groq ready · " + String(status.model || "configured")
-      : "Add GROQ_API_KEY to enable";
+      : "Set up Groq in Local setup";
     if (aiChatInput) {
       aiChatInput.disabled = !aiConfigured;
-      aiChatInput.placeholder = aiConfigured ? "Ask about your PC…" : "Configure GROQ_API_KEY first";
+      aiChatInput.placeholder = aiConfigured ? "Ask about your PC…" : "Configure Groq in Local setup";
     }
     if (aiChatSend) aiChatSend.disabled = !aiConfigured;
   } catch (error) {
@@ -979,7 +1039,10 @@ if (aiChatToggle && aiChatBody) {
     const opening = aiChatBody.hidden;
     aiChatBody.hidden = !opening;
     aiChatToggle.setAttribute("aria-expanded", String(opening));
-    if (opening && aiChatInput && aiConfigured) aiChatInput.focus();
+    if (opening) {
+      if (aiConfigured && aiChatInput) aiChatInput.focus();
+      else if (groqApiKeyInput) groqApiKeyInput.focus();
+    }
     syncWindowHeight();
   });
 }
