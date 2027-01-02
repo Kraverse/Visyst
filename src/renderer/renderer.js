@@ -66,7 +66,9 @@ function renderNetwork(tick) {
 }
 function renderCooling(tick) {
   const temp = tick?.temperatures_c?.cpu_package ?? tick?.cpu?.temperature_c;
+  const gpuTemp = tick?.temperatures_c?.gpu_core ?? tick?.gpu?.[0]?.temperature_c;
   $("coolingCpuTemp").textContent = safeNumber(temp) ? formatNumber(temp) + "°C" : "Unavailable";
+  $("coolingGpuTemp").textContent = safeNumber(gpuTemp) ? formatNumber(gpuTemp) + "°C" : "Unavailable";
   const fans = Array.isArray(tick?.fans) ? tick.fans.filter(f => safeNumber(f.rpm)) : [];
   $("coolingFanSensor").textContent = fans.length ? fans.length + " detected" : (tick?.sources?.lhm_available ? "No RPM sensor exposed" : "Not reported (LHM offline)");
   const list = $("coolingFanReadings");
