@@ -1,106 +1,329 @@
-# Visyst — System Vigilance
+# Visyst — Windows System Monitor
 
-A compact Windows desktop system monitor with a floating Electron dashboard and a separate local telemetry agent.
+**Visyst** is a compact Windows desktop system monitor built around a floating, always-on-top dashboard and local telemetry collection. It combines live system readings, deterministic performance warnings, and an on-demand AI assistant with an explicit approval model for supported process actions.
 
-## Current status
+The project has two implementations maintained on separate branches:
 
-- **Phase 1 complete:** Electron desktop shell and floating dashboard.
-- **Phase 2 complete:** Read-only Python collectors verified against Windows laptop hardware.
-- **Phase 3 complete:** Loopback-only FastAPI and WebSocket telemetry service.
-- **Phase 4 complete:** Deterministic performance intelligence, sampled process analysis, live Insights integration and automated tests.
-- **Phase 5 complete:** On-demand Groq assistant with a bounded, read-only telemetry tool registry.
-- **Phase 6 complete:** Windows-only process optimizations behind short-lived proposals and separate explicit approval. Only request-close and reversible priority lowering are available.
-- **Phase 7 implemented:** Persistent local SQLite action history, 15-second before/after telemetry verification, and a measured Visyst runtime overhead indicator. Full process scans are cached and refreshed every 10 seconds by default.
-- **Phase 8 implemented:** Windows NSIS installer workflow with a bundled PyInstaller telemetry runtime and per-user configuration.
-- **Release status:** The Windows installer is built and uploaded automatically by a successful push-to-main workflow. The packaged application still needs a final installation test on a separate Windows environment before calling the release fully verified.
+- **Main** (`main): Electron desktop application with a separate Python telemetry agent and a loopback-only FastAPI/WebSocket bridge.
+- **Visyst Lite** (`visyst-lite`): a lighter Tauri 2 and Rust implementation that runs in-process without a bundled Python interpreter or a separate local telemetry server.
 
-## Stack
+---
 
-- Electron / Node.js desktop shell
-- HTML, CSS and vanilla JavaScript dashboard
-- Python / psutil monitoring
-- Optional NVIDIA NVML and LibreHardwareMonitor sensors
-- FastAPI + Uvicorn + WebSocket local bridge
-- Deterministic evidence-based performance rules
-- Groq Chat Completions API, invoked only on demand
-- Approval-gated Windows process actions
+## Highlights
 
-## Install the Windows build
+- Floating, always-on-top Windows HUD with **Cooling** and **Insights** panels.
+- CPU, RAM, disk, network throughput, and sampled process telemetry.
+- GPU utilization and memory readings through NVIDIA NVML or Windows GPU Engine / Adapter Memory counters as a fallback.
+- Intel integrated GPU memory is identified as **shared system RAM**, not dedicated VRAM.
+- Missing sensor readings are shown as **unavailable** — never as zero or guessed values.
+- Sustained CPU and RAM pressure warnings from a deterministic, evidence-based rules engine.
+- On-demand Groq assistant that reads a live telemetry snapshot and remains strictly read-only.
+- In the main implementation, two narrowly scoped Windows process actions are available only through a separate proposal and explicit user approval.
+- Local SQLite action history and a telemetry re-check 15 seconds after an applied action.
+- Visyst Lite replaces Electron and Python with Tauri 2 and Rust, and removes process-action tools from its AI assistant.
 
-1. Open the [Visyst GitHub Actions runs](https://github.com/Kraverse/Visyst/actions/workflows/windows-packaging.yml).
-2. Open the latest successful run on the `main` branch.
-3. In **Artifacts**, download `Visyst-Windows-Installer`.
-4. Extract the ZIP and run `Visyst-Setup-0.1.1.exe`.
+---
 
-The installer creates Start Menu and desktop shortcuts. The telemetry Python runtime is bundled; Python does not need to be installed separately. LibreHardwareMonitor remains an optional external sensor provider and must be running with its Remote Web Server enabled for those extra sensors.
+## Architecture
 
-For the installed app, open **Insights → Ask Visyst → Local setup**. Paste your Groq API key, keep or adjust the LibreHardwareMonitor JSON URL, then choose **Save locally & restart Visyst**. The key is saved in the current Windows user's Visyst configuration folder; it is not bundled into the installer or stored in renderer browser storage. Never commit or share your key.
+The main implementation separates telemetry collection, deterministic analysis, dashboard presentation, AI explanations, and user-approved process actions.
 
-For CPU/GPU temperatures and fan RPM, start LibreHardwareMonitor, open **Options → Remote Web Server**, enable the server, and use its JSON URL (normally \`http://localhost:8085/data.json\`). Windows GPU performance counters are used as a fallback for GPU utilization and shared-memory use when the driver exposes them. On Intel integrated graphics, GPU memory is shared system RAM, not dedicated VRAM. Temperature sensors are hardware/driver-dependent; unavailable temperatures remain marked unavailable rather than estimated.
+### Workflow
 
-## Setup and run (development)
+1. **Collectors** gather available system and hardware telemetry.
+2. A **telemetry snapshot** provides the current readings to the application.
+3. The **rules engine** evaluates the snapshot for sustained CPU/RAM pressure using deterministic rules.
+4. The **dashboard UI** presents metrics, sensor availability, and performance warnings.
+5. When asked, the **Groq assistant** reads the live snapshot and returns an explanation. It cannot execute or approve actions.
+6. Separately, the **process-action system** prepares a proposal. The action can be applied only after explicit user approval and revalidation.
+7. Applied actions are recorded in **SQLite**, followed by a telemetry re-check after 15 seconds. The difference is observational and does not prove causation.
 
-Requires Node.js 22.12+ and Python 3.9+.
+### Mermaid flowchart
 
-~~~powershell
+```mermaid
+flowchart TD
+    A[System and hardware collectors] --> B[Telemetry snapshot]
+    B --> C[Deterministic rules engine]
+    C --> D[Floating dashboard UI]
+
+    B --> E[On-demand Groq assistant]
+    E --> F[Read-only explanation]
+    F --> D
+
+    B --> G[Approval-gated process-action system]
+    G --> H[Action proposal]
+    H --> I{Explicit user approval}
+    I -->|Approved and revalidated| J[Apply permitted action]
+    I -->|Rejected or cancelled| K[No action applied]
+
+    J --> L[SQLite action history]
+    J --> M[Telemetry re-check after 15 seconds]
+    M --> N[Before/after observation]
+    N --> L
+```
+
+The process-action workflow described above applies to the **main** implementation. Visyst Lite does not expose process-action tools to its AI assistant.
+
+---
+
+## Main vs. Visyst Lite
+
+The two implementations are maintained on separate branches.
+
+| Area | Main (`main`) | Visyst Lite (`visyst-lite`) |
+|---|---|---|
+| Desktop framework | Electron | Tauri 2 |
+| Application backend | Node.js desktop shell + separate Python telemetry agent | Rust, running in-process |
+| Dashboard | HTML, CSS, vanilla JavaScript | HTML, CSS, vanilla JavaScript |
+| System monitoring | Python 3.9+ and psutil | Rust |
+| Local telemetry bridge | FastAPI, Uvicorn, WebSocket | No separate local server |
+| Binding | Local service binds only to `127.0.0.1` | In-process; no local FastAPI/WebSocket server |
+| Browser runtime | Electron | System WebView2 runtime |
+| Python runtime | Python telemetry runtime | No bundled Python interpreter |
+| AI assistant | On-demand, read-only Groq assistant | On-demand, read-only Groq assistant; no process-action tools |
+| Process actions | Two approval-gated Windows actions | No process-action tools in the AI assistant |
+| Local action history | SQLite | No process-action tools in the AI assistant |
+| Windows packaging | PyInstaller + NSIS | NSIS through Tauri |
+| Installer size | Not specified | Targets under 10 MB; this is a goal, not a guarantee |
+| CI | GitHub Actions builds the Windows installer on pushes to `main` | GitHub Actions runs `cargo test` and builds the NSIS installer |
+
+Visyst Lite keeps the compact HUD and the project's safety-oriented approach while using a different implementation architecture. Its AI assistant has no process-action tools, making that boundary stricter than the main implementation.
+
+---
+
+## Tech Stack
+
+### Main implementation — `main`
+
+| Group | Technology | Responsibility |
+|---|---|---|
+| Desktop shell | Electron | Windows desktop application and floating dashboard window |
+| Runtime | Node.js 22.12+ | Desktop application runtime |
+| Frontend | HTML, CSS, vanilla JavaScript | Dashboard UI |
+| Telemetry | Python 3.9+, psutil | System and process monitoring |
+| Optional hardware sensors | NVIDIA NVML, LibreHardwareMonitor | Additional GPU and hardware sensor readings |
+| Local service | FastAPI, Uvicorn | Local telemetry API |
+| Live transport | WebSocket | Telemetry updates |
+| Performance intelligence | Deterministic rules engine | Evidence-based CPU/RAM pressure warnings |
+| AI | Groq Chat Completions API | User-requested telemetry explanations |
+| Persistence | SQLite | Local action history |
+| Packaging | PyInstaller, NSIS | Windows installer |
+| Testing | pytest | Automated tests |
+| CI | GitHub Actions | Windows installer build on push to `main` |
+
+The main version's FastAPI/Uvicorn service binds only to `127.0.0.1`.
+
+### Visyst Lite — `visyst-lite`
+
+| Group | Technology | Responsibility |
+|---|---|---|
+| Desktop framework | Tauri 2 | Windows desktop shell |
+| Backend | Rust | In-process application and telemetry logic |
+| Frontend | HTML, CSS, vanilla JavaScript | Dashboard UI |
+| Browser runtime | System WebView2 runtime | Dashboard rendering |
+| AI | Groq Chat Completions API | On-demand, read-only assistant |
+| Packaging | NSIS through Tauri | Windows installer |
+| Testing | Cargo test | Rust tests |
+| CI | GitHub Actions | Rust tests and Windows NSIS installer build |
+
+Lite does not bundle a Python interpreter and does not run a separate FastAPI or WebSocket server.
+
+---
+
+## Features
+
+### System telemetry
+
+Visyst displays available readings for:
+
+- CPU utilization
+- RAM utilization
+- Disk usage
+- Network download and upload throughput
+- Sampled process activity
+- GPU utilization and memory usage
+
+GPU utilization and memory can be collected through NVIDIA NVML or Windows GPU Engine / Adapter Memory counters as a fallback.
+
+On Intel integrated graphics, GPU memory is correctly labeled as shared system RAM rather than dedicated VRAM.
+
+### Hardware sensor availability
+
+NVIDIA NVML and LibreHardwareMonitor are optional sensor sources. Hardware and driver support determines which readings are available.
+
+Visyst does not fabricate sensor values. If a reading cannot be collected, it is shown as unavailable rather than being represented as zero or estimated.
+
+### Performance intelligence
+
+The performance rules engine detects sustained CPU and RAM pressure from telemetry. It is deterministic and evidence-based; it does not generate ML guesses.
+
+### On-demand Groq assistant
+
+The Groq Chat Completions API is called only when the user asks a question. The assistant reads a live telemetry snapshot and provides an explanation.
+
+The assistant is strictly read-only. It cannot execute a process action or approve an action proposal.
+
+### Network latency
+
+The reported network latency is **TCP connection setup time**, not ICMP ping.
+
+---
+
+## Safety and Approval Model
+
+The main implementation allows only two Windows process actions. Both are separated from the AI assistant and require explicit user approval.
+
+| Control | Behaviour |
+|---|---|
+| AI permissions | The Groq assistant is read-only. It cannot execute or approve any action. |
+| Allowed action 1 — Ask app to close | Sends `WM_CLOSE` to visible windows of a user-owned process. It never force-kills a process and never calls `TerminateProcess`. |
+| Allowed action 2 — Lower process priority | Changes priority from Normal or Above Normal to Below Normal only. The previous value is stored for restoration. |
+| Approval | Every action must be proposed and explicitly approved by the user before it is applied. |
+| Proposal expiry | Each proposal expires after 2 minutes. |
+| Revalidation | PID, process name, owner, and process start time are revalidated before application. |
+| Rejected targets | Protected Windows processes, Visyst itself, LibreHardwareMonitor, and processes owned by other users are always rejected as targets. |
+| Action history | Every applied action is logged to local SQLite history. |
+| Follow-up check | Telemetry is checked again 15 seconds after an applied action. |
+| Before/after interpretation | Differences are shown as observations, not proof of causation; other workload changes can affect the readings. |
+
+### Visyst Lite boundary
+
+Visyst Lite's AI assistant has **no process-action tools at all**. It cannot propose, execute, or approve process actions through the assistant.
+
+---
+
+## Installation and Build
+
+### Main — prebuilt Windows installer
+
+The main branch builds the Windows installer automatically through GitHub Actions on pushes to `main`.
+
+1. Open the repository's GitHub Actions workflow runs.
+2. Open a successful workflow run for the `main` branch.
+3. Download the artifact named `Visyst-Windows-Installer`.
+4. Extract the artifact.
+5. Run `Visyst-Setup-0.1.1.exe`.
+
+The installer is currently unsigned, so Windows SmartScreen may warn about an unknown publisher.
+
+### Main — build from source
+
+**Requirements**
+
+- Node.js 22.12+
+- Python 3.9+
+
+Install Node.js dependencies:
+
+```bash
 npm install
-Set-Location .\\agent\\runtime
-py -m venv .venv
-.\\.venv\\Scripts\\python.exe -m pip install --upgrade pip
-.\\.venv\\Scripts\\python.exe -m pip install -r requirements.txt
-.\\.venv\\Scripts\\python.exe -m pytest -q
-Set-Location ..\\..
-~~~
+```
 
-Copy `.env.example` to `.env` in the repository root and add your Groq API key. Do not commit `.env`.
+Create a Python virtual environment in `agent/runtime`, install its requirements, and run the tests:
 
-Start LibreHardwareMonitor with its Remote Web Server enabled, then run:
+```powershell
+cd agent/runtime
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+pytest
+```
 
-~~~powershell
-$env:VISYST_LHM_URL = "http://127.0.0.1:8085/data.json"
+Return to the repository root and launch the desktop application:
+
+```powershell
+cd ../..
 npm start
-~~~
+```
 
-Replace the example LHM address with the address/port actually shown by your LHM configuration. Electron starts the local Python service and reuses it if one is already running.
+**Groq configuration**
 
-## Local endpoints
+Copy `.env.example` to `.env` and add a Groq API key. Never commit `.env` to the repository.
 
-- Health: `http://127.0.0.1:8765/health`
-- Telemetry: `http://127.0.0.1:8765/api/telemetry`
-- WebSocket: `ws://127.0.0.1:8765/ws/telemetry`
-- Groq setup status: `http://127.0.0.1:8765/api/ai/status`
-- Groq chat: `POST http://127.0.0.1:8765/api/ai/chat`
-- Optimization support: `GET /api/optimization/status`
-- Pending proposals: `GET /api/optimization/pending`
-- Action history: `GET /api/optimization/history`
+### Visyst Lite — build from source
 
-## AI and safety boundaries
+The Lite implementation is on the `visyst-lite` branch.
 
-The Groq assistant is invoked only when the user submits a question; it is not called on every telemetry tick. Every chat turn receives a compact snapshot of current metrics, Phase 4 issues and top sampled processes; the model no longer has to request a tool call to see live telemetry. The API key stays in the local Python process. The assistant can read current metrics, deterministic Phase 4 issues and sampled process rankings through three explicit read-only tools. AI cannot execute system actions or approve changes.
+Run Rust tests:
 
-Phase 6 process actions are separate from the AI tool registry. The current Windows actions are:
-- **Ask app to close:** posts WM_CLOSE to visible windows of the selected user-owned process. It respects the app's own save prompts and never force-terminates it.
-- **Lower process priority:** moves a Normal/Above Normal process to Below Normal and records the previous value for restoration.
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml
+```
 
-Every action is proposed first, expires after two minutes, revalidates PID/name/owner/create-time, and requires a separate approval button plus confirmation dialog. Protected Windows processes, Visyst, LibreHardwareMonitor, other users' processes and unsupported platforms are rejected. Action history is persisted locally in SQLite under `%LOCALAPPDATA%\\Visyst\\action_history.sqlite3` on Windows. Fan writes remain unavailable because no verified fan-control interface is exposed by this device.
+Start the application in development mode:
 
-Missing sensors remain unavailable, never zero or fabricated. Intel integrated graphics shared memory is not represented as dedicated VRAM. Network latency is TCP connection setup time, not ICMP ping.
+```bash
+npx @tauri-apps/cli@2 dev
+```
 
-## Roadmap
+Build the Windows NSIS installer:
 
-1. Desktop app foundation — implemented
-2. Local monitoring agent — implemented
-3. Live dashboard integration — implemented
-4. Performance intelligence and bottleneck detection — implemented
-5. Groq AI assistant — implemented
-6. Approval-based agentic optimization — implemented
-7. Before/after verification and persistent action history — implemented
-8. Windows packaging and artifact publication — automated; clean-machine installation verification remains
+```bash
+npx @tauri-apps/cli@2 build --bundles nsis
+```
 
-Each successful action is followed by a telemetry snapshot after 15 seconds. The UI reports measured CPU/RAM/temperature/GPU differences when available; concurrent workload changes mean the comparison does not prove the action caused the differences.
+The installer output is generated under:
 
-## Release notes
+```text
+src-tauri/target/release/bundle/nsis/
+```
 
-- The Windows installer is currently unsigned; Windows SmartScreen may show an unknown-publisher warning until a code-signing certificate is configured.
-- No open-source license has been selected yet. The repository remains marked `UNLICENSED`.
+The Lite installer uses the system WebView2 runtime rather than bundling a browser runtime. Its target installer size is under 10 MB; this is a goal, not a guarantee.
 
+---
+
+## Local Endpoints
+
+The following endpoints apply to the **main implementation only**. The local service binds exclusively to `127.0.0.1`.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health` | Local service health |
+| `GET` | `/api/telemetry` | Telemetry snapshot |
+| `WS` | `/ws/telemetry` | Live telemetry stream |
+| `GET` | `/api/ai/status` | AI assistant status |
+| `POST` | `/api/ai/chat` | Submit a question to the Groq assistant |
+| `GET` | `/api/optimization/status` | Process optimization status |
+| `GET` | `/api/optimization/pending` | Pending process-action proposals |
+| `GET` | `/api/optimization/history` | Local process-action history |
+
+Visyst Lite does not expose these local HTTP/WebSocket endpoints because its application logic runs in-process.
+
+---
+
+## Project Status
+
+### Completed / implemented
+
+- [x] **Phase 1:** Desktop shell and floating dashboard
+- [x] **Phase 2:** Read-only telemetry collectors
+- [x] **Phase 3:** Local telemetry service
+- [x] **Phase 4:** Deterministic performance intelligence
+- [x] **Phase 5:** On-demand Groq assistant
+- [x] **Phase 6:** Approval-gated process actions
+- [x] **Phase 7:** Before/after telemetry verification and local action history
+- [x] **Phase 8:** Windows NSIS installer with bundled PyInstaller runtime, built automatically by CI
+
+### Still open
+
+- [ ] Complete a clean-machine installation test
+- [ ] Code-sign the Windows installer
+- [ ] Choose and add an open-source license
+
+---
+
+## Screenshots
+
+Place application screenshots in an `assets/` directory. Add them to this README using standard GitHub Markdown, for example:
+
+```markdown
+![Visyst dashboard](assets/visyst-dashboard.png)
+```
+
+No screenshot files are included by this placeholder.
+
+---
+
+## License
+
+The repository is currently **UNLICENSED**. An open-source license has not yet been selected or added.
