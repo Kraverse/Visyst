@@ -34,10 +34,14 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function loadLocalEnvironment(appRoot) {
-  const envPath = app.isPackaged
+function getLocalEnvironmentPath(appRoot) {
+  return app.isPackaged
     ? path.join(app.getPath("userData"), ".env")
     : path.join(appRoot, ".env");
+}
+
+function loadLocalEnvironment(appRoot) {
+  const envPath = getLocalEnvironmentPath(appRoot);
 
   // Keep secrets in a per-user config file, never in the packaged app.
   // Existing process environment values always take precedence.
@@ -164,6 +168,79 @@ ipcMain.on("visyst:resize-window", (event, contentHeight) => {
   const height = Math.max(1, Math.round(contentHeight));
   mainWindow.setSize(width, height);
 });
+
+ipcMain.handle("visyst:save-settings", async (event, settings) => {
+  if (!mainWindow || event.sender.id !== mainWindow.webContents.id) {
+    throw new Error("Settings can only be saved from the Visyst window.");
+  }
+  if (!settings || typeof settings !== "object" || Array.isArray(settings)) {
+    throw new Error("Invalid settings payload.");
+  }
+
+  const values = {};
+  const groqApiKey = typeof settings.groqApiKey === "string" ? settings.groqApiKey.trim() : "";
+  const lhmUrl = typeof settings.lhmUrl === "string" ? settings.lhmUrl.trim() : "";
+
+  if (groqApiKey) {
+    if (groqApiKey.length < 20 || groqApiKey.length > 512 || /[\\r\\n]/.test(groqApiKey)) {
+      throw new Error("The Groq API key format looks invalid. Check the key and try again.");
+    }
+    values.GROQ_API_KEY = groqApiKey;
+  }
+
+  if (lhmUrl) {
+    let parsed;
+    try {
+      parsed = new URL(lhmUrl);
+    } catch (error) {
+      throw new Error("Enter a valid LibreHardwareMonitor JSON URL.");
+    }
+    if (parsed.protocol !== "http:" || parsed.username || parsed.password || /[\\r\\n]/.test(lhmUrl)) {
+      throw new Error("Use an HTTP URL without username or password, for example http://localhost:8085/data.json.");
+    }
+    values.VISYST_LHM_URL = parsed.toString();
+  }
+
+  if (Object.keys(values).length === 0) {
+    throw new Error("Enter a Groq API key or LibreHardwareMonitor URL before saving.");
+  }
+
+  const appRoot = path.resolve(__dirname, "..", "..");
+  const envPath = getLocalEnvironmentPath(appRoot);
+  fs.mkdirSync(path.dirname(envPath), { recursive: true });
+
+  let lines = [];
+  try {
+    lines = fs.readFileSync(envPath, "utf8").split(/\\r?\\n/);
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+
+  for (const [key, value] of Object.entries(values)) {
+    const expression = new RegExp("^\\\\s*(?:export\\\\s+)?" + key + "\\\\s*=");
+    const index = lines.findIndex((line) => expression.test(line));
+    const replacement = key + "=" + value;
+    if (index >= 0) lines[index] = replacement;
+    else lines.push(replacement);
+  }
+
+  const temporaryPath = envPath + ".tmp";
+  fs.writeFileSync(temporaryPath, lines.join("\\n").replace(/\\n+$/, "") + "\\n", {
+    encoding: "utf8",
+    mode: 0o600,
+  });
+  fs.renameSync(temporaryPath, envPath);
+
+  // The Python telemetry child reads this file at startup. Relaunching applies
+  // Groq and the LHM URL without exposing the key to renderer-side storage.
+  setTimeout(() => {
+    app.relaunch();
+    app.exit(0);
+  }, 450);
+
+  return { success: true, restarting: true };
+});
+
 
 app.whenReady().then(() => {
   createWindow();
