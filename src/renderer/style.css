@@ -475,3 +475,54 @@
 .ai-settings-hardware summary::after{content:"+";float:right;color:var(--faint);}
 .ai-settings-hardware[open] summary::after{content:"−";}
 .ai-settings-hardware .ai-settings-label{margin-top:8px;}
+
+
+/* 2.1 compact HUD pass */
+.titlebar{padding:8px 12px;min-height:36px}
+.titlebar-right{gap:10px}
+.net{gap:8px;font-size:10.5px}
+.metrics{padding:9px 12px;gap:0}
+.metric{gap:6px;padding:0 8px;min-width:0}
+.ring{width:21px;height:21px}
+.metric-value{font-size:11.5px}
+.metric-label{font-size:9.5px}
+.sensor-status{padding:0 12px 6px;font-size:9px}
+.tabs{height:34px;padding:0 12px}
+.tab{font-size:12px;margin-right:17px}
+.panel-inner{padding:11px 12px}
+.issues-head{margin-bottom:7px}
+.issue{padding:5px 0;font-size:11.5px}
+.action-row{padding-top:9px;margin-top:8px}
+.action-text{font-size:11.5px}
+.process-summary{margin-top:6px;padding-top:6px;font-size:10.5px}
+.optimization-section{margin-top:7px;padding-top:7px}
+.ai-chat{margin-top:8px;padding-top:7px}
+.ai-chat-body{margin-top:7px}
+.ai-chat-messages{max-height:100px}
+.settings-drawer{margin:0 0 7px;border:1px solid var(--hairline);border-radius:7px;background:#fafbfc}
+.settings-drawer>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:0 9px;color:var(--ink);font-size:11px;font-weight:650;cursor:pointer;list-style:none}
+.settings-drawer>summary::-webkit-details-marker{display:none}
+.settings-drawer>summary::after{content:"+";color:var(--faint);font-size:13px}
+.settings-drawer[open]>summary::after{content:"−"}
+.settings-hint{margin-left:auto;color:var(--faint);font-size:9.5px;font-weight:400}
+.settings-drawer .ai-settings{margin:0;padding:8px;border:0;border-top:1px solid var(--hairline);border-radius:0;background:transparent}
+.ai-settings-title{display:none}
+.ai-settings-save{margin-top:6px;padding:6px 8px}
+.ai-settings-status{font-size:9px}
+.ai-settings-hardware{margin-top:6px;padding-top:6px}
+.ai-settings-hardware summary{font-size:10px}
+.ai-chat-form{margin-top:6px}
+.ai-chat-input{padding:7px 8px}
+.ai-chat-footnote{font-size:9px}
+.cooling-heading{padding-bottom:10px}
+.cooling-readings{padding:9px 0;gap:8px}
+.cooling-note{font-size:10.5px;margin-top:8px}
+@media(max-width:700px){
+  .metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:9px}
+  .metric{padding:0 6px;border-left:0}
+  .metric:nth-child(3n+2),.metric:nth-child(3n+3){border-left:1px solid var(--hairline)}
+  .metric:first-child{padding-left:6px}
+  .titlebar-right{gap:6px}
+  .net{gap:5px;font-size:9px}
+  .issues-head{align-items:flex-start;gap:6px;flex-direction:column}
+}
