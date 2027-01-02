@@ -446,3 +446,32 @@
 .ai-settings-link:hover{text-decoration:underline;}
 .ai-settings-status{overflow-wrap:anywhere;}
 .metric-value{white-space:nowrap;}
+
+
+/* Compact saved-key and hardware settings states */
+.ai-settings-saved{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin:2px 0 8px;
+  color:var(--faint);
+  font-size:10.5px;
+}
+.ai-settings-saved[hidden],#groqKeySetup[hidden]{display:none;}
+.ai-settings-hardware{
+  margin-top:8px;
+  padding-top:7px;
+  border-top:1px solid var(--hairline);
+}
+.ai-settings-hardware summary{
+  color:var(--mist);
+  font-size:10.5px;
+  font-weight:600;
+  cursor:pointer;
+  list-style:none;
+}
+.ai-settings-hardware summary::-webkit-details-marker{display:none;}
+.ai-settings-hardware summary::after{content:"+";float:right;color:var(--faint);}
+.ai-settings-hardware[open] summary::after{content:"−";}
+.ai-settings-hardware .ai-settings-label{margin-top:8px;}
