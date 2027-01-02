@@ -385,7 +385,7 @@ fn normalize_gpu_counters(rows: Value) -> Value {
         "name": "Windows GPU",
         "gpu_utilization_pct": if has_load { round1(gpu) } else { Value::Null },
         "gpu_memory_used_mb": if has_memory { round1(used) } else { Value::Null },
-        "gpu_memory_type": if shared > 0.0 && dedicated > 0.0 {"mixed"} else if shared > 0.0 {"shared"} else {"dedicated"},
+        "gpu_memory_type": if shared > 0.0 && dedicated > 0.0 {"mixed"} else if shared > 0.0 {"shared"} else if dedicated > 0.0 {"dedicated"} else if committed.is_some() {"committed"} else {"unknown"},
         "gpu_memory_utilization_pct": null,
         "windows_gpu_counters_available": true
     })
@@ -515,7 +515,17 @@ async fn ask_visyst(app: AppHandle, state: State<'_, AppState>, question: String
     let config = read_config(&app);
     let key = config.get("GROQ_API_KEY").filter(|v| v.len() >= 20).ok_or("Add your Groq API key in Local setup first.")?;
     let model = config.get("VISYST_GROQ_MODEL").map(String::as_str).unwrap_or(GROQ_MODEL);
-    let snapshot = state.latest_snapshot.lock().map_err(|_| "Snapshot lock poisoned")?.clone();
+    let mut snapshot = state.latest_snapshot.lock().map_err(|_| "Snapshot lock poisoned")?.clone();
+    // Process IDs and process start times are only needed by the local approval flow.
+    // Never send them to the external Groq API.
+    if let Some(processes) = snapshot["top_processes"].as_array_mut() {
+        for process in processes {
+            if let Some(fields) = process.as_object_mut() {
+                fields.remove("pid");
+                fields.remove("start_time");
+            }
+        }
+    }
     let system = "You are Visyst, a Windows performance assistant. Use only the supplied live telemetry. Explain unavailable sensors honestly. Never claim to change fan speeds. Do not recommend killing Windows system processes, memory compression, or unknown processes. You cannot execute actions; separate process actions require a user approval in the UI. Answer in concise practical language.";
     let user = format!("LATEST LIVE VISYST TELEMETRY:\n{}\n\nUSER QUESTION:\n{}", snapshot, question);
     let client = Client::builder().timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
