@@ -35,6 +35,7 @@ struct Collector {
     previous_network: Option<(u64, u64, Instant)>,
     issue_since: HashMap<String, Instant>,
     gpu_cache: Option<(Instant, Value)>,
+    latency_cache: Option<(Instant, Option<f64>)>,
 }
 
 impl Collector {
@@ -49,6 +50,7 @@ impl Collector {
             previous_network: None,
             issue_since: HashMap::new(),
             gpu_cache: None,
+            latency_cache: None,
         }
     }
 
@@ -246,6 +248,15 @@ fn round1(value: f64) -> Value {
 fn now_seconds() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()
 }
+
+fn measure_tcp_connect_latency() -> Option<f64> {
+    use std::net::{SocketAddr, TcpStream};
+    let address: SocketAddr = "1.1.1.1:443".parse().ok()?;
+    let started = Instant::now();
+    TcpStream::connect_timeout(&address, Duration::from_millis(500)).ok()?;
+    Some(round1(started.elapsed().as_secs_f64() * 1000.0).as_f64().unwrap_or(0.0))
+}
+
 
 fn app_data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let path = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
@@ -446,11 +457,12 @@ fn build_snapshot(base: &mut Value, sensors: &[Value], lhm_available: bool, gpu_
 }
 
 async fn collect_snapshot(app: &AppHandle, state: &AppState) -> Result<Value, String> {
-    let (mut base, gpu_cached) = {
+    let (mut base, gpu_cached, latency_cached) = {
         let mut collector = state.collector.lock().map_err(|_| "Collector lock poisoned")?;
         let base = collector.collect_base();
-        let cached = collector.gpu_cache.as_ref().filter(|(at,_)| at.elapsed() < Duration::from_secs(5)).map(|(_,v)| v.clone());
-        (base, cached)
+        let gpu = collector.gpu_cache.as_ref().filter(|(at,_)| at.elapsed() < Duration::from_secs(5)).map(|(_,v)| v.clone());
+        let latency = collector.latency_cache.as_ref().filter(|(at,_)| at.elapsed() < Duration::from_secs(10)).map(|(_,v)| *v);
+        (base, gpu, latency)
     };
 
     let config = read_config(app);
@@ -465,7 +477,22 @@ async fn collect_snapshot(app: &AppHandle, state: &AppState) -> Result<Value, St
         }
         fetched
     };
+    let latency = if let Some(cached) = latency_cached {
+        cached
+    } else {
+        let measured = tokio::task::spawn_blocking(measure_tcp_connect_latency).await.unwrap_or(None);
+        if let Ok(mut collector) = state.collector.lock() {
+            collector.latency_cache = Some((Instant::now(), measured));
+        }
+        measured
+    };
 
+    base["network"]["latency"] = json!({
+        "host": "1.1.1.1",
+        "port": 443,
+        "method": "tcp_connect",
+        "latency_ms": latency
+    });
     build_snapshot(&mut base, &sensors, lhm_available, gpu_counters);
     {
         let mut collector = state.collector.lock().map_err(|_| "Collector lock poisoned")?;
