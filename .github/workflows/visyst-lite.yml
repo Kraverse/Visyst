@@ -1,0 +1,57 @@
+name: Visyst Lite — Rust tests and Windows installer
+
+on:
+  push:
+    branches: ["visyst-lite"]
+    paths:
+      - "src-tauri/**"
+      - "src/renderer/**"
+      - ".github/workflows/visyst-lite.yml"
+  pull_request:
+    branches: ["visyst-lite"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rust-tests:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo test
+        run: cargo test --locked
+
+  windows-installer:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: src-tauri
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build NSIS installer
+        run: cargo tauri build --bundles nsis
+      - name: Verify installer size
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "target/release/bundle/nsis/*-setup.exe" | Select-Object -First 1
+          if (-not $installer) { throw "Tauri did not create an NSIS installer." }
+          $mb = [math]::Round($installer.Length / 1MB, 2)
+          "Installer: $($installer.Name)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "Compressed installer size: $mb MB" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if ($installer.Length -gt 10MB) {
+            "Warning: installer exceeded the 10 MB target." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+          Write-Host "Built $($installer.Name) ($mb MB)"
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Visyst-Lite-Windows-Installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 30
