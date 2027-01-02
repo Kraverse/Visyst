@@ -129,7 +129,9 @@
         </button>
         <div class="ai-chat-body" id="aiChatBody" hidden>
           
-          <section class="ai-settings" aria-label="Local Visyst settings">
+          <details class="settings-drawer">
+            <summary><span>Settings</span><span class="settings-hint">API key · Hardware</span></summary>
+            <section class="ai-settings" aria-label="Local Visyst settings">
             <div class="ai-settings-title">Local setup</div>
             <div id="groqKeySetup">
               <label class="ai-settings-label" for="groqApiKeyInput">Groq API key</label>
@@ -145,11 +147,12 @@
             <details class="ai-settings-hardware">
               <summary>Hardware sensor settings</summary>
               <label class="ai-settings-label" for="lhmUrlInput">LibreHardwareMonitor JSON URL</label>
-              <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://localhost:8085/data.json" placeholder="http://localhost:8085/data.json" />
+              <input class="ai-settings-input" id="lhmUrlInput" type="url" value="http://127.0.0.1:8085/data.json" placeholder="http://127.0.0.1:8085/data.json" />
             </details>
             <button class="ai-settings-save" id="saveLocalSettings" type="button">Save settings</button>
             <p class="ai-settings-status" id="localSettingsStatus">Your Groq key stays in this Windows user profile. It is never stored in the app installation folder.</p>
-          </section>
+            </section>
+          </details>
           <div class="ai-chat-messages" id="aiChatMessages" role="log" aria-live="polite">
             <div class="ai-chat-placeholder">Ask about your current metrics, performance warnings, or sampled processes.</div>
           </div>
