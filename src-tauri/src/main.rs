@@ -282,7 +282,7 @@ fn write_config(app: &AppHandle, updates: HashMap<String, String>) -> Result<(),
         if let Some(value) = values.get(key) {
             content.push_str(key);
             content.push('=');
-            content.push_str(&value.replace(['\r', '\n'], ""));
+            content.push_str(&value.replace('\r', "").replace('\n', ""));
             content.push('\n');
         }
     }
@@ -491,7 +491,7 @@ fn get_ai_status(app: AppHandle) -> Value {
 fn save_settings(app: AppHandle, groq_api_key: Option<String>, lhm_url: Option<String>) -> Result<Value, String> {
     let mut updates = HashMap::new();
     if let Some(key) = groq_api_key.map(|v| v.trim().to_string()).filter(|v| !v.is_empty()) {
-        if key.len() < 20 || key.len() > 512 || key.contains(['\r','\n']) {
+        if key.len() < 20 || key.len() > 512 || key.contains('\r') || key.contains('\n') {
             return Err("The Groq API key format looks invalid.".into());
         }
         updates.insert("GROQ_API_KEY".to_string(), key);

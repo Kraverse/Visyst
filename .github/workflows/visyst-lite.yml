@@ -41,6 +41,8 @@ jobs:
           node-version: 22
       - name: Generate lockfile
         run: cargo generate-lockfile
+      - name: Check dashboard JavaScript syntax
+        run: node --check ../src/renderer/renderer.js
       - name: Build NSIS installer
         run: npx --yes @tauri-apps/cli@2 build --bundles nsis
       - name: Verify installer size
